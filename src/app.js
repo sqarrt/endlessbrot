@@ -6,7 +6,7 @@ const routeHistory = [];
 const motion = new Motion();
 const tail = 512;
 let renderer, zoom, timer, maxSize, noticeTimer;
-let request = 0, theme = 0, playing = false, lost = false, jumping = 0;
+let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
 function show() {

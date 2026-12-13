@@ -59,6 +59,8 @@ async function run() {
     await source.keyboard.press("Space");
     await source.waitForFunction(()=>!!zoom.choice);
     assert.equal(await source.locator("#speed").textContent(),"×2 за 4 с");
+    assert.equal(await source.evaluate(()=>theme),1);
+    assert.equal(await source.locator(".brand").textContent().then(s=>s.trim()),"Endlessbrot by sqarrt");
     const check=await source.evaluate(()=>{
       const expected=Pilot.study({
         q:Pilot.predict(zoom,Number(zoom.nextTurn-zoom.depth)),
@@ -114,7 +116,9 @@ async function run() {
       await source.setViewportSize({width,height:640});
       assert.ok(await source.evaluate(()=>{
         const r=document.querySelector("nav").getBoundingClientRect();
-        return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
+        const brand=document.querySelector(".brand").getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+          brand.right<document.querySelector("#scale").getBoundingClientRect().left;
       }),"controls fit at "+width);
     }
     // Both the original reported link and the new query form must start

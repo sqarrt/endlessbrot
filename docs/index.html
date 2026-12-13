@@ -53,6 +53,7 @@ header {
   background: linear-gradient(#0006, transparent);
 }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
+.brand small { margin-left: .25em; font-size: .72em; font-weight: 400; opacity: .8; white-space: nowrap }
 .brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
 #scale {
   font-size: 16px;
@@ -150,6 +151,7 @@ body.idle nav { transform: translate(-50%, 8px) }
   .brand { font-size: 14px; gap: 8px }
 }
 @media (max-width: 466px) {
+  .brand small { display: block; margin-left: 0; }
   #photo { display: none }
   button, #random, #share { width: 36px }
   header { padding: 14px }
@@ -174,13 +176,13 @@ body.idle nav { transform: translate(-50%, 8px) }
 
 </style>
 </head>
-<body>
+<body data-theme="1">
 <canvas aria-label="Автоматическое приближение к границе множества Мандельброта"></canvas>
 <div id="target" aria-hidden="true" hidden></div>
 <header>
   <div class="brand">
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
-    Мандельброт
+    <span>Endlessbrot <small>by sqarrt</small></span>
   </div>
   <div id="scale" aria-label="Масштаб"><span id="mantissa"></span><sup id="exponent"></sup></div>
 </header>
@@ -2268,7 +2270,7 @@ const routeHistory = [];
 const motion = new Motion();
 const tail = 512;
 let renderer, zoom, timer, maxSize, noticeTimer;
-let request = 0, theme = 0, playing = false, lost = false, jumping = 0;
+let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
 function show() {
