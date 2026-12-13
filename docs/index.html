@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data: blob:">
-<title>Мандельброт ∞</title>
+<title>Endlessbrot by sqarrt</title>
 <style>
 * { box-sizing: border-box }
 body {
@@ -50,8 +50,36 @@ header {
   padding: clamp(18px, 2.4vw, 36px);
   text-shadow: 0 1px 5px #000b;
   pointer-events: none;
+  gap: 12px;
   background: linear-gradient(#0006, transparent);
 }
+.locale {
+  position: relative;
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: #080f1c99;
+  pointer-events: auto;
+}
+.locale svg { width: 16px; height: 16px }
+.locale:hover { background: #182135dc }
+.locale:focus-within { outline: 2px solid var(--accent) }
+.locale select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+  color-scheme: dark;
+}
+body.idle .locale { pointer-events: none }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
 .brand small { margin-left: .25em; font-size: .72em; font-weight: 400; opacity: .8; white-space: nowrap }
 .brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
@@ -142,23 +170,26 @@ body.idle nav { transform: translate(-50%, 8px) }
   pointer-events: none;
 }
 #notice:empty, [hidden] { display: none }
-@media (max-width: 760px) {
+@media (max-width: 840px) {
   #random span, #share span { display: none }
   #random, #share { width: 40px; padding: 0 }
   nav { gap: 0; padding: 6px; border-radius: 18px }
   .speed { margin: 0; gap: 0 }
   #speed { min-width: 84px; font-size: 13px }
+  #speed:lang(hi), #speed:lang(zh) { font-size: 12px }
+  nav:lang(hi), nav:lang(zh) { padding-inline: 2px }
   .brand { font-size: 14px; gap: 8px }
 }
 @media (max-width: 466px) {
   .brand small { display: block; margin-left: 0; }
   #photo { display: none }
   button, #random, #share { width: 36px }
-  header { padding: 14px }
+  header { padding: 14px; gap: 6px }
+  .locale { padding: 8px 6px }
   #scale { font-size: 13px }
 }
 @media (max-width: 392px) {
-  #skip { display: none }
+  #skip, #locale-code { display: none }
 }
 @media (max-width: 354px) {
   button, #random, #share { width: 34px }
@@ -177,49 +208,56 @@ body.idle nav { transform: translate(-50%, 8px) }
 </style>
 </head>
 <body data-theme="1">
-<canvas aria-label="Автоматическое приближение к границе множества Мандельброта"></canvas>
+<canvas></canvas>
 <div id="target" aria-hidden="true" hidden></div>
-<header>
-  <div class="brand">
+<header dir="ltr">
+  <div class="brand" translate="no" lang="en">
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
     <span>Endlessbrot <small>by sqarrt</small></span>
   </div>
-  <div id="scale" aria-label="Масштаб"><span id="mantissa"></span><sup id="exponent"></sup></div>
+  <label class="locale">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/>
+    </svg>
+    <span id="locale-code" aria-hidden="true">EN</span>
+    <select id="language"></select>
+  </label>
+  <div id="scale"><span id="mantissa"></span><sup id="exponent"></sup></div>
 </header>
-<nav aria-label="Управление приближением">
-  <button id="play" aria-label="Пауза" title="Пауза (пробел)" aria-keyshortcuts="Space">
+<nav>
+  <button id="play" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
       <path class="start" d="M6 3.9a.8.8 0 0 1 1.2-.7l13 8.2a.8.8 0 0 1 0 1.3l-13 8.1A.8.8 0 0 1 6 20z"/>
     </svg>
   </button>
-  <button id="random" aria-label="Начать заново" title="Начать заново (R)" aria-keyshortcuts="R">
+  <button id="random" aria-keyshortcuts="R">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10a8.6 8.6 0 1 1 1.8 7.6M3.5 4v6h6"/></svg>
-    <span>Начать заново</span>
+    <span>Start over</span>
   </button>
-  <button id="skip" title="Вперёд на 4 096 удвоений (→) или на миллион (Shift + →)" aria-label="Пропустить 4096 удвоений" aria-keyshortcuts="ArrowRight Shift+ArrowRight">
+  <button id="skip" aria-keyshortcuts="ArrowRight Shift+ArrowRight">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>
   </button>
   <div class="speed">
-    <button id="slower" title="Медленнее (↓)" aria-label="Медленнее" aria-keyshortcuts="ArrowDown">
+    <button id="slower" aria-keyshortcuts="ArrowDown">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
     </button>
     <output id="speed" aria-live="polite"></output>
-    <button id="faster" title="Быстрее (↑)" aria-label="Быстрее" aria-keyshortcuts="ArrowUp">
+    <button id="faster" aria-keyshortcuts="ArrowUp">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
     </button>
   </div>
-  <button id="palette" title="Сменить палитру (C)" aria-label="Сменить палитру" aria-keyshortcuts="C">
+  <button id="palette" aria-keyshortcuts="C">
     <span class="swatch"></span>
   </button>
-  <button id="photo" title="Сохранить кадр PNG (S)" aria-label="Сохранить кадр" aria-keyshortcuts="S">
+  <button id="photo" aria-keyshortcuts="S">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l2.4-3h7.2L18 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 3 7Z"/><circle cx="12" cy="13" r="4"/></svg>
   </button>
-  <button id="share" title="Скопировать ссылку на этот кадр" aria-label="Поделиться">
+  <button id="share">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10.6 8-4.1M8 13.4l8 4.1"/><circle cx="5.5" cy="12" r="2.7"/><circle cx="18.5" cy="5.2" r="2.7"/><circle cx="18.5" cy="18.8" r="2.7"/></svg>
-    <span>Поделиться</span>
+    <span>Share</span>
   </button>
-  <button id="full" title="На весь экран (F)" aria-label="На весь экран" aria-keyshortcuts="F">
+  <button id="full" aria-keyshortcuts="F">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path class="open" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
       <path class="close" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
@@ -227,9 +265,9 @@ body.idle nav { transform: translate(-50%, 8px) }
   </button>
 </nav>
 <section id="invalid" role="alert" hidden>
-  <h1>Не удалось открыть кадр</h1>
-  <p>Проверь, что ссылка скопирована целиком. Её можно вставить прямо в окно приложения.</p>
-  <button id="recover">Начать заново</button>
+  <h1>Could not open this frame</h1>
+  <p>Check that you copied the whole link. You can paste it directly into the app.</p>
+  <button id="recover">Start over</button>
 </section>
 <div role="status" id="notice"></div>
 <div role="alert" id="error"></div>
@@ -1998,17 +2036,126 @@ if (typeof module!=="undefined") module.exports=Position;
 
 </script>
 <script>
+// Each row contains the language name, control labels and feedback messages.
+// Keep keyboard shortcuts, the brand and numerical values outside the translations.
+const languages = (() => {
+  const keys = ("name language canvas scale controls pause resume space random skip slower faster speed " +
+    "palette photo share copy full exit invalid help wait prompt copied miss aimed restoring graphics failure").split(" ");
+  const rows = {
+    en: [
+      "English|Language|Automatic zoom into the Mandelbrot set|Magnification|Zoom controls",
+      "Pause|Resume|Space|Start over|Skip 4,096 doublings (→) or one million (Shift + →)|Slower|Faster|×2 in {n} s",
+      "Change palette|Save frame as PNG|Share|Copy link to this frame|Full screen|Exit full screen",
+      "Could not open this frame|Check that you copied the whole link. You can paste it directly into the app.",
+      "Wait for the jump to finish|Copy the link to this frame|Frame link copied",
+      "No target nearby. Click closer to the edge of the pattern.|Target selected. Press ▶ to continue.",
+      "Restoring graphics…|WebGL 2 is required. Enable hardware acceleration in your browser.|Could not start the flight. Reload the app."
+    ],
+    ru: [
+      "Русский|Язык|Автоматическое приближение к множеству Мандельброта|Масштаб|Управление приближением",
+      "Пауза|Продолжить|Пробел|Начать заново|Вперёд на 4 096 удвоений (→) или на миллион (Shift + →)|Медленнее|Быстрее|×2 за {n} с",
+      "Сменить палитру|Сохранить кадр в PNG|Поделиться|Скопировать ссылку на кадр|На весь экран|Выйти из полноэкранного режима",
+      "Не удалось открыть кадр|Проверьте, что ссылка скопирована целиком. Её можно вставить прямо в окно приложения.",
+      "Дождитесь окончания перемотки|Скопируйте ссылку на кадр|Ссылка на кадр скопирована",
+      "Рядом нет цели. Нажмите ближе к границе узора.|Цель выбрана. Нажмите ▶ для продолжения.",
+      "Восстанавливаю отрисовку…|Нужен WebGL 2. Включите аппаратное ускорение в браузере.|Не удалось начать полёт. Перезапустите приложение."
+    ],
+    es: [
+      "Español|Idioma|Acercamiento automático al conjunto de Mandelbrot|Aumento|Controles de zoom",
+      "Pausar|Continuar|Espacio|Reiniciar|Avanzar 4096 duplicaciones de escala (→) o un millón (Shift + →)|Más lento|Más rápido|×2 en {n} s",
+      "Cambiar paleta|Guardar imagen en PNG|Compartir|Copiar enlace a esta imagen|Pantalla completa|Salir de pantalla completa",
+      "No se pudo abrir la imagen|Comprueba que has copiado el enlace completo. Puedes pegarlo directamente en la aplicación.",
+      "Espera a que termine el salto|Copia el enlace a esta imagen|Enlace copiado",
+      "No hay un destino cercano. Pulsa más cerca del borde del patrón.|Destino seleccionado. Pulsa ▶ para continuar.",
+      "Restaurando gráficos…|Se necesita WebGL 2. Activa la aceleración por hardware en el navegador.|No se pudo iniciar el recorrido. Vuelve a cargar la aplicación."
+    ],
+    fr: [
+      "Français|Langue|Zoom automatique dans l’ensemble de Mandelbrot|Grossissement|Commandes de zoom",
+      "Pause|Reprendre|Espace|Recommencer|Avancer de 4 096 doublements (→) ou d’un million (Shift + →)|Ralentir|Accélérer|×2 en {n} s",
+      "Changer de palette|Enregistrer l’image en PNG|Partager|Copier le lien vers cette image|Plein écran|Quitter le plein écran",
+      "Impossible d’ouvrir cette image|Vérifiez que le lien est complet. Vous pouvez le coller directement dans l’application.",
+      "Attendez la fin du saut|Copiez le lien vers cette image|Lien copié",
+      "Aucune cible à proximité. Cliquez plus près du bord du motif.|Cible choisie. Appuyez sur ▶ pour continuer.",
+      "Restauration de l’affichage…|WebGL 2 est requis. Activez l’accélération matérielle du navigateur.|Impossible de démarrer le voyage. Rechargez l’application."
+    ],
+    de: [
+      "Deutsch|Sprache|Automatischer Zoom in die Mandelbrot-Menge|Vergrößerung|Zoomsteuerung",
+      "Pause|Fortsetzen|Leertaste|Neu starten|4.096 Verdopplungen (→) oder eine Million (Shift + →) vorspringen|Langsamer|Schneller|×2 in {n} s",
+      "Farbpalette wechseln|Bild als PNG speichern|Teilen|Link zu diesem Bild kopieren|Vollbild|Vollbild beenden",
+      "Bild konnte nicht geöffnet werden|Prüfe, ob der Link vollständig ist. Du kannst ihn direkt in die App einfügen.",
+      "Warte, bis der Sprung abgeschlossen ist|Kopiere den Link zu diesem Bild|Link kopiert",
+      "Kein Ziel in der Nähe. Klicke näher an den Rand des Musters.|Ziel gewählt. Mit ▶ fortsetzen.",
+      "Grafik wird wiederhergestellt…|WebGL 2 wird benötigt. Aktiviere die Hardwarebeschleunigung im Browser.|Start fehlgeschlagen. Lade die App neu."
+    ],
+    pt: [
+      "Português|Idioma|Zoom automático no conjunto de Mandelbrot|Ampliação|Controles de zoom",
+      "Pausar|Continuar|Espaço|Recomeçar|Avançar 4.096 duplicações de escala (→) ou um milhão (Shift + →)|Mais devagar|Mais rápido|×2 em {n} s",
+      "Trocar paleta|Salvar imagem em PNG|Compartilhar|Copiar link desta imagem|Tela cheia|Sair da tela cheia",
+      "Não foi possível abrir a imagem|Verifique se o link foi copiado por inteiro. Você pode colá-lo diretamente no aplicativo.",
+      "Aguarde a conclusão do salto|Copie o link desta imagem|Link copiado",
+      "Nenhum alvo próximo. Toque mais perto da borda do padrão.|Alvo selecionado. Pressione ▶ para continuar.",
+      "Restaurando gráficos…|É necessário usar WebGL 2. Ative a aceleração de hardware no navegador.|Não foi possível iniciar a viagem. Recarregue o aplicativo."
+    ],
+    zh: [
+      "简体中文|语言|自动放大曼德博集合|放大倍数|缩放控制",
+      "暂停|继续|空格键|重新开始|前进 4096 次倍增（→）或 100 万次倍增（Shift + →）|减速|加速|{n} 秒放大 2 倍",
+      "切换配色|将画面保存为 PNG|分享|复制当前画面的链接|全屏|退出全屏",
+      "无法打开此画面|请检查链接是否完整。你可以直接将链接粘贴到应用中。",
+      "请等待跳转完成|请复制当前画面的链接|画面链接已复制",
+      "附近没有目标，请点击更靠近图案边缘的位置。|已选择目标，按 ▶ 继续。",
+      "正在恢复画面…|需要 WebGL 2。请在浏览器中启用硬件加速。|无法开始，请重新加载应用。"
+    ],
+    ja: [
+      "日本語|言語|マンデルブロ集合を自動で拡大|倍率|ズーム操作",
+      "一時停止|再開|スペース|最初から|倍率の倍増を4,096回分（→）または100万回分（Shift + →）進める|遅くする|速くする|{n}秒で2倍",
+      "配色を変更|画像をPNGで保存|共有|この画像のリンクをコピー|全画面表示|全画面表示を終了",
+      "画像を開けませんでした|リンクがすべてコピーされているか確認してください。アプリに直接貼り付けることもできます。",
+      "移動が終わるまでお待ちください|この画像のリンクをコピーしてください|リンクをコピーしました",
+      "近くに目標がありません。模様の縁に近い場所を選んでください。|目標を選択しました。▶で再開します。",
+      "描画を復元中…|WebGL 2が必要です。ブラウザのハードウェアアクセラレーションを有効にしてください。|開始できませんでした。アプリを再読み込みしてください。"
+    ],
+    hi: [
+      "हिन्दी|भाषा|मैंडेलब्रॉट समुच्चय में अपने आप ज़ूम करें|आवर्धन|ज़ूम नियंत्रण",
+      "रोकें|जारी रखें|स्पेस|फिर शुरू करें|4,096 बार (→) या दस लाख बार (Shift + →) ज़ूम दोगुना करें|धीमा करें|तेज़ करें|{n} सेकंड में ×2",
+      "रंग बदलें|चित्र PNG में सहेजें|साझा करें|इस चित्र का लिंक कॉपी करें|पूरी स्क्रीन|पूरी स्क्रीन से बाहर निकलें",
+      "चित्र नहीं खुल सका|जाँचें कि पूरा लिंक कॉपी हुआ है। आप इसे सीधे ऐप में पेस्ट कर सकते हैं।",
+      "आगे बढ़ने की प्रक्रिया पूरी होने दें|इस चित्र का लिंक कॉपी करें|चित्र का लिंक कॉपी हो गया",
+      "आसपास कोई लक्ष्य नहीं मिला। पैटर्न के किनारे के करीब टैप करें।|लक्ष्य चुना गया। जारी रखने के लिए ▶ दबाएँ।",
+      "चित्र बहाल हो रहा है…|WebGL 2 की ज़रूरत है। ब्राउज़र में हार्डवेयर एक्सेलरेशन चालू करें।|शुरू नहीं हो सका। ऐप फिर से लोड करें।"
+    ],
+    ar: [
+      "العربية|اللغة|تكبير تلقائي لمجموعة ماندلبروت|درجة التكبير|أدوات التكبير",
+      "إيقاف مؤقت|متابعة|المسافة|البدء من جديد|تقدّم ٤٠٩٦ مضاعفة (→) أو مليون مضاعفة (Shift + →)|أبطأ|أسرع|×٢ في {n} ث",
+      "تغيير الألوان|حفظ الصورة بصيغة PNG|مشاركة|نسخ رابط هذه الصورة|ملء الشاشة|الخروج من ملء الشاشة",
+      "تعذّر فتح الصورة|تأكد من نسخ الرابط بالكامل. يمكنك لصقه مباشرة في التطبيق.",
+      "انتظر حتى يكتمل الانتقال|انسخ رابط هذه الصورة|تم نسخ رابط الصورة",
+      "لا يوجد هدف قريب. اضغط بالقرب من حافة النمط.|تم اختيار الهدف. اضغط على ▶ للمتابعة.",
+      "جارٍ استعادة العرض…|يلزم WebGL 2. فعّل تسريع الأجهزة في المتصفح.|تعذّر بدء الرحلة. أعد تحميل التطبيق."
+    ]
+  };
+  return Object.fromEntries(Object.entries(rows).map(([code,groups])=>{
+    const values=groups.join("|").split("|");
+    if (values.length!==keys.length) throw new Error(code);
+    return [code,Object.fromEntries(keys.map((key,i)=>[key,values[i]]))];
+  }));
+})();
+
+</script>
+<script>
 // Only the fractional octave and elapsed frame time use Number. The scale of
 // the whole view is never converted to a floating point number.
-const scaleFormat = new Intl.NumberFormat("ru-RU", {
-  minimumFractionDigits: 2, maximumFractionDigits: 2
-});
-
 class Motion {
   constructor() {
     this.fraction = 0;
     this.rate = .25;
+    this.setLocale("en");
     this.previous = null;
+  }
+
+  setLocale(locale) {
+    this.format = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
   }
 
   step(zoom, now) {
@@ -2030,17 +2177,17 @@ class Motion {
   label(depth) {
     if (depth < 14n) {
       const n = 2 ** (Number(depth) + this.fraction);
-      return [scaleFormat.format(n) + "×", ""];
+      return [this.format.format(n) + "×", ""];
     }
     if (depth > 10n ** 25n) {
-      return [(2 ** this.fraction).toFixed(2).replace(".", ",") + " · 2", depth.toString()];
+      return [this.format.format(2 ** this.fraction) + " · 2", depth.toString()];
     }
     const unit = 10n ** 32n;
     const log = 30102999566398119521373889472449n * depth;
     let exponent = log / unit;
     let m = 10 ** (Number(log % unit) / 1e32 + this.fraction * Math.LOG10E * Math.LN2);
     if (m >= 9.995) { exponent++; m *= .1; }
-    return [m.toFixed(2).replace(".", ",") + " · 10", exponent.toString()];
+    return [this.format.format(m) + " · 10", exponent.toString()];
   }
 }
 
@@ -2277,7 +2424,7 @@ function show() {
   clearTimeout(timer);
   document.body.classList.remove("idle");
   if (playing) timer = setTimeout(() => {
-    if (!document.hasFocus() || !controls.matches(":hover, :focus-within")) {
+    if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
       document.body.classList.add("idle");
     }
   }, 3500);
@@ -2410,7 +2557,7 @@ function changeSpeed(factor) {
   motion.rate = Math.max(.0625, Math.min(8, motion.rate * factor));
   element("slower").disabled = motion.rate <= .0625;
   element("faster").disabled = motion.rate >= 8;
-  element("speed").textContent = "×2 за " + (1 / motion.rate).toLocaleString("ru-RU") + " с";
+  element("speed").textContent = words.speed.replace("{n}", (1 / motion.rate).toLocaleString(language.value));
 }
 
 function skip(million) {
@@ -2425,20 +2572,70 @@ function setAction(id, name, key) {
   element(id).title = name + " (" + key + ")";
 }
 
+const language=element("language");
+let words, noticeKey, errorKey;
+for (const [code,dict] of Object.entries(languages)) {
+  const option=new Option(dict.name,code);
+  option.lang=code;
+  option.dir="auto";
+  language.add(option);
+}
+
+function localize(code) {
+  if (!Object.hasOwn(languages,code)) code="en";
+  words=languages[code];
+  language.value=code;
+  document.documentElement.lang=code;
+  document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
+  element("locale-code").textContent=code.toUpperCase();
+  language.title=words.language;
+  for (const [node,key] of [[language,"language"],[canvas,"canvas"],[controls,"controls"],
+    [element("scale"),"scale"],[element("skip"),"skip"],[element("share"),"share"]]) {
+    node.setAttribute("aria-label",words[key]);
+  }
+  element("skip").title=words.skip;
+  element("share").title=words.copy;
+  for (const id of ["random","share"]) element(id).querySelector("span").textContent=words[id];
+  for (const [id,key] of Object.entries({random:"R",slower:"↓",faster:"↑",palette:"C",photo:"S"})) {
+    setAction(id,words[id],key);
+  }
+  setAction("play",playing ? words.pause : words.resume,words.space);
+  setAction("full",document.fullscreenElement ? words.exit : words.full,"F");
+  element("recover").textContent=words.random;
+  element("invalid").querySelector("h1").textContent=words.invalid;
+  element("invalid").querySelector("p").textContent=words.help;
+  motion.setLocale(code);
+  changeSpeed(1);
+  if (zoom) label();
+  if (noticeKey) element("notice").textContent=words[noticeKey];
+  if (errorKey) element("error").textContent=words[errorKey];
+}
+
+language.onchange=()=>{
+  localize(language.value);
+  try { localStorage.setItem("endlessbrot.language",language.value); } catch {}
+  window.chrome?.webview?.postMessage(language.value);
+  language.blur();
+  show();
+};
+language.onfocus=show;
+language.onblur=show;
+
 function playback(on) {
   playing = on;
   document.body.classList.toggle("paused", !playing);
-  setAction("play", playing ? "Пауза" : "Продолжить", "пробел");
+  setAction("play", playing ? words.pause : words.resume, words.space);
   show();
   syncAnimation();
 }
 
 function pause() { playback(!playing); }
 
-function notice(text) {
+function notice(key) {
+  noticeKey=key;
   clearTimeout(noticeTimer);
-  element("notice").textContent=text;
-  noticeTimer=setTimeout(()=>{ element("notice").textContent=""; },3200);
+  element("notice").textContent=words[key];
+  noticeTimer=setTimeout(()=>{ noticeKey=null; element("notice").textContent=""; },3200);
 }
 
 // A query identifies a separate page to the browser cache. Opening a
@@ -2479,7 +2676,7 @@ function sharedView(fragment) {
 }
 
 async function share() {
-  if (jumping) { notice("Дождитесь окончания перемотки"); return; }
+  if (jumping) { notice("wait"); return; }
   const site=/^https?:$/.test(location.protocol)
     ? location.origin+location.pathname : "https://sqarrt.github.io/endlessbrot/";
   const url=site+"?p="+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
@@ -2496,9 +2693,9 @@ async function share() {
     let copied=false;
     try { copied=document.execCommand("copy"); } catch {}
     field.remove();
-    if (!copied) { window.prompt("Скопируйте ссылку на кадр",url); return; }
+    if (!copied) { window.prompt(words.prompt,url); return; }
   }
-  notice("Ссылка на кадр скопирована");
+  notice("copied");
 }
 
 function snapshot() {
@@ -2518,6 +2715,7 @@ function snapshot() {
 function initGraphics() {
   renderer = new FractalRenderer(canvas, tail);
   maxSize = renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS);
+  errorKey=null;
   element("error").textContent = "";
   lost = false;
   resize();
@@ -2553,10 +2751,11 @@ element("full").onclick = async () => {
   else await document.documentElement.requestFullscreen();
 };
 document.onfullscreenchange = () => {
-  setAction("full", document.fullscreenElement ? "Выйти из полноэкранного режима" : "На весь экран", "F");
+  setAction("full", document.fullscreenElement ? words.exit : words.full, "F");
   resize();
 };
 document.onkeydown = event => {
+  if (event.target===language) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {
@@ -2622,16 +2821,16 @@ canvas.addEventListener("click", event => {
       v-=zoom.pan.v*shift;
     }
     if (!zoom.aim(u,v,motion.fraction)) {
-      notice("Рядом нет цели. Нажмите ближе к границе узора");
+      notice("miss");
       return;
     }
     pending=null;
     clearTimeout(noticeTimer);
-    element("notice").textContent="";
+    noticeKey=null; element("notice").textContent="";
     marker.hidden=false;
     for (const animation of marker.getAnimations()) animation.currentTime=0;
     paint();
-    if (!playing) notice("Цель выбрана. Нажмите ▶ для продолжения");
+    if (!playing) notice("aimed");
   },250);
 });
 canvas.addEventListener("dblclick", () => {
@@ -2641,7 +2840,8 @@ canvas.addEventListener("dblclick", () => {
 canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
   lost = true;
-  element("error").textContent = "Восстанавливаю отрисовку…";
+  errorKey="restoring";
+  element("error").textContent = words[errorKey];
   syncAnimation();
 });
 canvas.addEventListener("webglcontextrestored", initGraphics);
@@ -2661,6 +2861,9 @@ window.onpageshow = event => {
   if (event.persisted) reopenPosition();
 };
 window.onresize = resize;
+let preferred=document.body.dataset.language;
+try { preferred ||= localStorage.getItem("endlessbrot.language"); } catch {}
+localize(preferred);
 try {
   const saved=savedPosition();
   if (saved) {
@@ -2668,14 +2871,16 @@ try {
   } else {
     newRoute();
     playing=true;
-    changeSpeed(1);
+    setAction("play",words.pause,words.space);
   }
   initGraphics();
   show();
 } catch (error) {
   lost = true;
   controls.hidden = true;
-  element("error").textContent = error.message;
+  errorKey=renderer ? "failure" : "graphics";
+  element("error").textContent = words[errorKey];
+  console.error(error);
 }
 
 </script>

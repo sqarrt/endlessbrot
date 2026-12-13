@@ -41,8 +41,36 @@ header {
   padding: clamp(18px, 2.4vw, 36px);
   text-shadow: 0 1px 5px #000b;
   pointer-events: none;
+  gap: 12px;
   background: linear-gradient(#0006, transparent);
 }
+.locale {
+  position: relative;
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: #080f1c99;
+  pointer-events: auto;
+}
+.locale svg { width: 16px; height: 16px }
+.locale:hover { background: #182135dc }
+.locale:focus-within { outline: 2px solid var(--accent) }
+.locale select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+  color-scheme: dark;
+}
+body.idle .locale { pointer-events: none }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
 .brand small { margin-left: .25em; font-size: .72em; font-weight: 400; opacity: .8; white-space: nowrap }
 .brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
@@ -133,23 +161,26 @@ body.idle nav { transform: translate(-50%, 8px) }
   pointer-events: none;
 }
 #notice:empty, [hidden] { display: none }
-@media (max-width: 760px) {
+@media (max-width: 840px) {
   #random span, #share span { display: none }
   #random, #share { width: 40px; padding: 0 }
   nav { gap: 0; padding: 6px; border-radius: 18px }
   .speed { margin: 0; gap: 0 }
   #speed { min-width: 84px; font-size: 13px }
+  #speed:lang(hi), #speed:lang(zh) { font-size: 12px }
+  nav:lang(hi), nav:lang(zh) { padding-inline: 2px }
   .brand { font-size: 14px; gap: 8px }
 }
 @media (max-width: 466px) {
   .brand small { display: block; margin-left: 0; }
   #photo { display: none }
   button, #random, #share { width: 36px }
-  header { padding: 14px }
+  header { padding: 14px; gap: 6px }
+  .locale { padding: 8px 6px }
   #scale { font-size: 13px }
 }
 @media (max-width: 392px) {
-  #skip { display: none }
+  #skip, #locale-code { display: none }
 }
 @media (max-width: 354px) {
   button, #random, #share { width: 34px }

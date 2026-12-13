@@ -11,7 +11,12 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
 namespace {
-constexpr wchar_t title[] = L"Мандельброт ∞";
+constexpr wchar_t title[] = L"Endlessbrot by sqarrt";
+std::wstring preferences;
+bool languageCode(const wchar_t* code) {
+    return code && wcslen(code)==2 && code[0]>=L'a' && code[0]<=L'z' &&
+        code[1]>=L'a' && code[1]<=L'z';
+}
 HWND window;
 ComPtr<ICoreWebView2Controller> controller;
 ComPtr<ICoreWebView2> web;
@@ -33,8 +38,8 @@ std::wstring resource(int id) {
 void fail(HRESULT error) {
     if (!testing) {
         wchar_t message[320];
-        swprintf_s(message, L"Не удалось запустить WebView2 (0x%08lX).\n"
-            L"Откройте Mandelbrot.html в Edge или Chrome.", static_cast<unsigned long>(error));
+        swprintf_s(message, L"WebView2 could not start (0x%08lX).\n"
+            L"Open Mandelbrot.html in Edge or Chrome.", static_cast<unsigned long>(error));
         MessageBoxW(window, message, title, MB_ICONERROR);
     }
     PostQuitMessage(1);
@@ -147,7 +152,25 @@ HRESULT ready(HRESULT hr, ICoreWebView2Controller* view) {
     } else {
         controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
     }
-    const auto html = resource(101);
+    auto html = resource(101);
+    // NavigateToString uses an opaque origin without persistent localStorage.
+    if (!testing) {
+        wchar_t language[8]{};
+        GetPrivateProfileStringW(L"UI", L"Language", L"en", language, 8, preferences.c_str());
+        const auto body = html.find(L"<body ");
+        if (body != std::wstring::npos && languageCode(language)) {
+            html.insert(body+6, std::wstring(L"data-language=\"")+language+L"\" ");
+        }
+        web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                LPWSTR code = nullptr;
+                if (SUCCEEDED(args->TryGetWebMessageAsString(&code)) && languageCode(code)) {
+                    WritePrivateProfileStringW(L"UI", L"Language", code, preferences.c_str());
+                }
+                CoTaskMemFree(code);
+                return S_OK;
+            }).Get(), &token);
+    }
     hr = web->NavigateToString(html.c_str());
     if (FAILED(hr)) fail(hr);
     return S_OK;
@@ -189,6 +212,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     PWSTR local = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) return 1;
     const auto profile = std::wstring(local) + L"\\MandelbrotInfinity\\WebView2";
+    preferences = std::wstring(local) + L"\\MandelbrotInfinity\\settings.ini";
     CoTaskMemFree(local);
     auto hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, profile.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(environmentReady).Get());

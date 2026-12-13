@@ -58,7 +58,7 @@ async function run() {
     await source.waitForFunction(()=>typeof zoom!=="undefined" && playing && zoom && motion.fraction>0);
     await source.keyboard.press("Space");
     await source.waitForFunction(()=>!!zoom.choice);
-    assert.equal(await source.locator("#speed").textContent(),"×2 за 4 с");
+    assert.equal(await source.locator("#speed").textContent(),"×2 in 4 s");
     assert.equal(await source.evaluate(()=>theme),1);
     assert.equal(await source.locator(".brand").textContent().then(s=>s.trim()),"Endlessbrot by sqarrt");
     const check=await source.evaluate(()=>{
@@ -75,7 +75,12 @@ async function run() {
     const moving=await pixels(source);
     assert.deepEqual(moving,{...paused,playing:true});
     await source.evaluate(()=>{playing=false;});
-    assert.equal(await source.locator("select").count(),0);
+    const language=source.locator("#language");
+    assert.equal(await language.inputValue(),"en");
+    assert.equal(await language.locator("option").count(),10);
+    await language.selectOption("ru");
+    assert.equal(await source.locator("#speed").textContent(),"×2 за 4 с");
+    assert.equal(await source.locator("#play").getAttribute("aria-label"),"Продолжить");
     assert.equal(await source.locator("#random").textContent().then(s=>s.trim()),"Начать заново");
     await source.keyboard.press("ArrowUp");
     await source.keyboard.press("c");
@@ -86,6 +91,8 @@ async function run() {
       paint();
     });
     const friend=await ctx.newPage();
+    await friend.goto(url);
+    assert.equal(await friend.locator("#language").inputValue(),"ru");
     for (const skip of [false,true]) {
       if (skip) {
         await source.keyboard.press("Shift+ArrowRight");
@@ -112,14 +119,24 @@ async function run() {
       await friend.locator("#random").click();
       assert.deepEqual(await friend.evaluate(()=>[location.hash,location.search,playing,String(zoom.depth)]),["","",true,"0"]);
     }
-    for (const width of [320,360,394,470,610,770,1280]) {
+    for (const width of [320,355,360,393,394,467,470,610,770,841,1280]) {
       await source.setViewportSize({width,height:640});
-      assert.ok(await source.evaluate(()=>{
-        const r=document.querySelector("nav").getBoundingClientRect();
-        const brand=document.querySelector(".brand").getBoundingClientRect();
-        return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
-          brand.right<document.querySelector("#scale").getBoundingClientRect().left;
-      }),"controls fit at "+width);
+      const failures=await source.evaluate(()=>{
+        const failures=[];
+        motion.rate=8;
+        for(const code of Object.keys(languages)) {
+          localize(code);
+          const r=document.querySelector("nav").getBoundingClientRect();
+          const brand=document.querySelector(".brand").getBoundingClientRect();
+          const menu=language.getBoundingClientRect();
+          if (r.left<0 || r.right>innerWidth || r.bottom>innerHeight ||
+              brand.right>=menu.left || menu.right>=element("scale").getBoundingClientRect().left ||
+              document.documentElement.lang!==code || document.dir!==(code==="ar"?"rtl":"ltr") ||
+              !element("play").title || element("speed").textContent.includes("{")) failures.push(code);
+        }
+        return failures;
+      });
+      assert.deepEqual(failures,[],"controls fit at "+width+" "+failures);
     }
     // Both the original reported link and the new query form must start
     // on the saved frame. Observe the first GPU draw before capturing it.

@@ -13,7 +13,7 @@ function show() {
   clearTimeout(timer);
   document.body.classList.remove("idle");
   if (playing) timer = setTimeout(() => {
-    if (!document.hasFocus() || !controls.matches(":hover, :focus-within")) {
+    if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
       document.body.classList.add("idle");
     }
   }, 3500);
@@ -146,7 +146,7 @@ function changeSpeed(factor) {
   motion.rate = Math.max(.0625, Math.min(8, motion.rate * factor));
   element("slower").disabled = motion.rate <= .0625;
   element("faster").disabled = motion.rate >= 8;
-  element("speed").textContent = "×2 за " + (1 / motion.rate).toLocaleString("ru-RU") + " с";
+  element("speed").textContent = words.speed.replace("{n}", (1 / motion.rate).toLocaleString(language.value));
 }
 
 function skip(million) {
@@ -161,20 +161,70 @@ function setAction(id, name, key) {
   element(id).title = name + " (" + key + ")";
 }
 
+const language=element("language");
+let words, noticeKey, errorKey;
+for (const [code,dict] of Object.entries(languages)) {
+  const option=new Option(dict.name,code);
+  option.lang=code;
+  option.dir="auto";
+  language.add(option);
+}
+
+function localize(code) {
+  if (!Object.hasOwn(languages,code)) code="en";
+  words=languages[code];
+  language.value=code;
+  document.documentElement.lang=code;
+  document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
+  element("locale-code").textContent=code.toUpperCase();
+  language.title=words.language;
+  for (const [node,key] of [[language,"language"],[canvas,"canvas"],[controls,"controls"],
+    [element("scale"),"scale"],[element("skip"),"skip"],[element("share"),"share"]]) {
+    node.setAttribute("aria-label",words[key]);
+  }
+  element("skip").title=words.skip;
+  element("share").title=words.copy;
+  for (const id of ["random","share"]) element(id).querySelector("span").textContent=words[id];
+  for (const [id,key] of Object.entries({random:"R",slower:"↓",faster:"↑",palette:"C",photo:"S"})) {
+    setAction(id,words[id],key);
+  }
+  setAction("play",playing ? words.pause : words.resume,words.space);
+  setAction("full",document.fullscreenElement ? words.exit : words.full,"F");
+  element("recover").textContent=words.random;
+  element("invalid").querySelector("h1").textContent=words.invalid;
+  element("invalid").querySelector("p").textContent=words.help;
+  motion.setLocale(code);
+  changeSpeed(1);
+  if (zoom) label();
+  if (noticeKey) element("notice").textContent=words[noticeKey];
+  if (errorKey) element("error").textContent=words[errorKey];
+}
+
+language.onchange=()=>{
+  localize(language.value);
+  try { localStorage.setItem("endlessbrot.language",language.value); } catch {}
+  window.chrome?.webview?.postMessage(language.value);
+  language.blur();
+  show();
+};
+language.onfocus=show;
+language.onblur=show;
+
 function playback(on) {
   playing = on;
   document.body.classList.toggle("paused", !playing);
-  setAction("play", playing ? "Пауза" : "Продолжить", "пробел");
+  setAction("play", playing ? words.pause : words.resume, words.space);
   show();
   syncAnimation();
 }
 
 function pause() { playback(!playing); }
 
-function notice(text) {
+function notice(key) {
+  noticeKey=key;
   clearTimeout(noticeTimer);
-  element("notice").textContent=text;
-  noticeTimer=setTimeout(()=>{ element("notice").textContent=""; },3200);
+  element("notice").textContent=words[key];
+  noticeTimer=setTimeout(()=>{ noticeKey=null; element("notice").textContent=""; },3200);
 }
 
 // A query identifies a separate page to the browser cache. Opening a
@@ -215,7 +265,7 @@ function sharedView(fragment) {
 }
 
 async function share() {
-  if (jumping) { notice("Дождитесь окончания перемотки"); return; }
+  if (jumping) { notice("wait"); return; }
   const site=/^https?:$/.test(location.protocol)
     ? location.origin+location.pathname : "https://sqarrt.github.io/endlessbrot/";
   const url=site+"?p="+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
@@ -232,9 +282,9 @@ async function share() {
     let copied=false;
     try { copied=document.execCommand("copy"); } catch {}
     field.remove();
-    if (!copied) { window.prompt("Скопируйте ссылку на кадр",url); return; }
+    if (!copied) { window.prompt(words.prompt,url); return; }
   }
-  notice("Ссылка на кадр скопирована");
+  notice("copied");
 }
 
 function snapshot() {
@@ -254,6 +304,7 @@ function snapshot() {
 function initGraphics() {
   renderer = new FractalRenderer(canvas, tail);
   maxSize = renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS);
+  errorKey=null;
   element("error").textContent = "";
   lost = false;
   resize();
@@ -289,10 +340,11 @@ element("full").onclick = async () => {
   else await document.documentElement.requestFullscreen();
 };
 document.onfullscreenchange = () => {
-  setAction("full", document.fullscreenElement ? "Выйти из полноэкранного режима" : "На весь экран", "F");
+  setAction("full", document.fullscreenElement ? words.exit : words.full, "F");
   resize();
 };
 document.onkeydown = event => {
+  if (event.target===language) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {
@@ -358,16 +410,16 @@ canvas.addEventListener("click", event => {
       v-=zoom.pan.v*shift;
     }
     if (!zoom.aim(u,v,motion.fraction)) {
-      notice("Рядом нет цели. Нажмите ближе к границе узора");
+      notice("miss");
       return;
     }
     pending=null;
     clearTimeout(noticeTimer);
-    element("notice").textContent="";
+    noticeKey=null; element("notice").textContent="";
     marker.hidden=false;
     for (const animation of marker.getAnimations()) animation.currentTime=0;
     paint();
-    if (!playing) notice("Цель выбрана. Нажмите ▶ для продолжения");
+    if (!playing) notice("aimed");
   },250);
 });
 canvas.addEventListener("dblclick", () => {
@@ -377,7 +429,8 @@ canvas.addEventListener("dblclick", () => {
 canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
   lost = true;
-  element("error").textContent = "Восстанавливаю отрисовку…";
+  errorKey="restoring";
+  element("error").textContent = words[errorKey];
   syncAnimation();
 });
 canvas.addEventListener("webglcontextrestored", initGraphics);
@@ -397,6 +450,9 @@ window.onpageshow = event => {
   if (event.persisted) reopenPosition();
 };
 window.onresize = resize;
+let preferred=document.body.dataset.language;
+try { preferred ||= localStorage.getItem("endlessbrot.language"); } catch {}
+localize(preferred);
 try {
   const saved=savedPosition();
   if (saved) {
@@ -404,12 +460,14 @@ try {
   } else {
     newRoute();
     playing=true;
-    changeSpeed(1);
+    setAction("play",words.pause,words.space);
   }
   initGraphics();
   show();
 } catch (error) {
   lost = true;
   controls.hidden = true;
-  element("error").textContent = error.message;
+  errorKey=renderer ? "failure" : "graphics";
+  element("error").textContent = words[errorKey];
+  console.error(error);
 }

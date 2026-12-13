@@ -1,57 +1,64 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data: blob:">
-<title>Мандельброт ∞</title>
+<title>Endlessbrot by sqarrt</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="1">
-<canvas aria-label="Автоматическое приближение к границе множества Мандельброта"></canvas>
+<canvas></canvas>
 <div id="target" aria-hidden="true" hidden></div>
-<header>
-  <div class="brand">
+<header dir="ltr">
+  <div class="brand" translate="no" lang="en">
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
     <span>Endlessbrot <small>by sqarrt</small></span>
   </div>
-  <div id="scale" aria-label="Масштаб"><span id="mantissa"></span><sup id="exponent"></sup></div>
+  <label class="locale">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/>
+    </svg>
+    <span id="locale-code" aria-hidden="true">EN</span>
+    <select id="language"></select>
+  </label>
+  <div id="scale"><span id="mantissa"></span><sup id="exponent"></sup></div>
 </header>
-<nav aria-label="Управление приближением">
-  <button id="play" aria-label="Пауза" title="Пауза (пробел)" aria-keyshortcuts="Space">
+<nav>
+  <button id="play" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
       <path class="start" d="M6 3.9a.8.8 0 0 1 1.2-.7l13 8.2a.8.8 0 0 1 0 1.3l-13 8.1A.8.8 0 0 1 6 20z"/>
     </svg>
   </button>
-  <button id="random" aria-label="Начать заново" title="Начать заново (R)" aria-keyshortcuts="R">
+  <button id="random" aria-keyshortcuts="R">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10a8.6 8.6 0 1 1 1.8 7.6M3.5 4v6h6"/></svg>
-    <span>Начать заново</span>
+    <span>Start over</span>
   </button>
-  <button id="skip" title="Вперёд на 4 096 удвоений (→) или на миллион (Shift + →)" aria-label="Пропустить 4096 удвоений" aria-keyshortcuts="ArrowRight Shift+ArrowRight">
+  <button id="skip" aria-keyshortcuts="ArrowRight Shift+ArrowRight">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>
   </button>
   <div class="speed">
-    <button id="slower" title="Медленнее (↓)" aria-label="Медленнее" aria-keyshortcuts="ArrowDown">
+    <button id="slower" aria-keyshortcuts="ArrowDown">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
     </button>
     <output id="speed" aria-live="polite"></output>
-    <button id="faster" title="Быстрее (↑)" aria-label="Быстрее" aria-keyshortcuts="ArrowUp">
+    <button id="faster" aria-keyshortcuts="ArrowUp">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
     </button>
   </div>
-  <button id="palette" title="Сменить палитру (C)" aria-label="Сменить палитру" aria-keyshortcuts="C">
+  <button id="palette" aria-keyshortcuts="C">
     <span class="swatch"></span>
   </button>
-  <button id="photo" title="Сохранить кадр PNG (S)" aria-label="Сохранить кадр" aria-keyshortcuts="S">
+  <button id="photo" aria-keyshortcuts="S">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l2.4-3h7.2L18 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 3 7Z"/><circle cx="12" cy="13" r="4"/></svg>
   </button>
-  <button id="share" title="Скопировать ссылку на этот кадр" aria-label="Поделиться">
+  <button id="share">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10.6 8-4.1M8 13.4l8 4.1"/><circle cx="5.5" cy="12" r="2.7"/><circle cx="18.5" cy="5.2" r="2.7"/><circle cx="18.5" cy="18.8" r="2.7"/></svg>
-    <span>Поделиться</span>
+    <span>Share</span>
   </button>
-  <button id="full" title="На весь экран (F)" aria-label="На весь экран" aria-keyshortcuts="F">
+  <button id="full" aria-keyshortcuts="F">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path class="open" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
       <path class="close" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
@@ -59,9 +66,9 @@
   </button>
 </nav>
 <section id="invalid" role="alert" hidden>
-  <h1>Не удалось открыть кадр</h1>
-  <p>Проверь, что ссылка скопирована целиком. Её можно вставить прямо в окно приложения.</p>
-  <button id="recover">Начать заново</button>
+  <h1>Could not open this frame</h1>
+  <p>Check that you copied the whole link. You can paste it directly into the app.</p>
+  <button id="recover">Start over</button>
 </section>
 <div role="status" id="notice"></div>
 <div role="alert" id="error"></div>
@@ -71,6 +78,7 @@
 <script src="director.js"></script>
 <script src="pilot.js"></script>
 <script src="position.js"></script>
+<script src="languages.js"></script>
 <script src="motion.js"></script>
 <script src="render.js"></script>
 <script src="app.js"></script>
