@@ -37,6 +37,7 @@ header, nav {
 }
 header {
   inset: 0 0 auto;
+  z-index: 3;
   justify-content: space-between;
   padding: clamp(18px, 2.4vw, 36px);
   text-shadow: 0 1px 5px #000b;
@@ -45,7 +46,9 @@ header {
   background: linear-gradient(#0006, transparent);
 }
 .locale {
-  position: relative;
+  width: auto;
+  height: 34px;
+  border: 1px solid #ffffff20;
   margin-left: auto;
   display: flex;
   gap: 6px;
@@ -58,19 +61,66 @@ header {
   pointer-events: auto;
 }
 .locale svg { width: 16px; height: 16px }
-.locale:hover { background: #182135dc }
-.locale:focus-within { outline: 2px solid var(--accent) }
-.locale select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px;
-  color-scheme: dark;
-}
+.locale .chevron { width: 11px; height: 11px; transition: transform .16s ease }
+.locale[aria-expanded="true"] .chevron { transform: rotate(180deg) }
+.locale:enabled:hover, .locale[aria-expanded="true"] { background: #101729ed; color: var(--accent) }
+.locale:focus-visible { outline: 2px solid var(--accent) }
 body.idle .locale { pointer-events: none }
+#languages {
+  position: absolute;
+  top: calc(100% - clamp(18px, 2.4vw, 36px) + 8px);
+  right: clamp(18px, 2.4vw, 36px);
+  width: 196px;
+  max-height: calc(100dvh - 100px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+  border: 1px solid #dfeeff32;
+  border-radius: 20px;
+  background: #080f1cec;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 40px #0007;
+  text-shadow: none;
+  transform-origin: top right;
+}
+#languages button {
+  width: 100%;
+  height: 37px;
+  padding: 0 11px;
+  gap: 12px;
+  border-radius: 12px;
+  justify-content: flex-start;
+  font-size: 14px;
+}
+#languages button::before {
+  content: attr(value);
+  width: 18px;
+  color: #b6bfd5;
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+#languages button[aria-checked="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+#languages button[aria-checked="true"]::before { color: inherit }
+#languages button[aria-checked="true"]::after {
+  content: "";
+  margin-left: auto;
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+#languages button:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px }
+@media (prefers-reduced-motion: no-preference) {
+  #languages { animation: reveal .15s ease-out }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-4px) scale(.98) } }
+}
 .brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
 .brand small { margin-left: .25em; font-size: .72em; font-weight: 400; opacity: .8; white-space: nowrap }
 .brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
@@ -177,10 +227,11 @@ body.idle nav { transform: translate(-50%, 8px) }
   button, #random, #share { width: 36px }
   header { padding: 14px; gap: 6px }
   .locale { padding: 8px 6px }
+  #languages { right: 14px; top: calc(100% - 6px) }
   #scale { font-size: 13px }
 }
 @media (max-width: 392px) {
-  #skip, #locale-code { display: none }
+  #skip, #locale-code, .locale .chevron { display: none }
 }
 @media (max-width: 354px) {
   button, #random, #share { width: 34px }

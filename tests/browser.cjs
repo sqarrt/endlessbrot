@@ -76,9 +76,24 @@ async function run() {
     assert.deepEqual(moving,{...paused,playing:true});
     await source.evaluate(()=>{playing=false;});
     const language=source.locator("#language");
-    assert.equal(await language.inputValue(),"en");
-    assert.equal(await language.locator("option").count(),10);
-    await language.selectOption("ru");
+    assert.equal(await language.getAttribute("value"),"en");
+    assert.equal(await source.locator("#languages button").count(),10);
+    await language.click();
+    await source.mouse.click(448,252);
+    await source.waitForTimeout(300);
+    assert.equal(await source.evaluate(()=>zoom.tour.aims.length),0);
+    assert.equal(await language.getAttribute("aria-expanded"),"false");
+    await language.click();
+    await source.locator('#languages button[value="fr"]').click();
+    assert.equal(await language.getAttribute("value"),"fr");
+    await language.click();
+    await source.keyboard.press("Home");
+    await source.keyboard.press("ArrowDown");
+    await source.keyboard.press("Enter");
+    await source.keyboard.press("Space");
+    await source.keyboard.press("Escape");
+    assert.equal(await language.getAttribute("aria-expanded"),"false");
+    await language.blur();
     assert.equal(await source.locator("#speed").textContent(),"×2 за 4 с");
     assert.equal(await source.locator("#play").getAttribute("aria-label"),"Продолжить");
     assert.equal(await source.locator("#random").textContent().then(s=>s.trim()),"Начать заново");
@@ -92,7 +107,7 @@ async function run() {
     });
     const friend=await ctx.newPage();
     await friend.goto(url);
-    assert.equal(await friend.locator("#language").inputValue(),"ru");
+    assert.equal(await friend.locator("#language").getAttribute("value"),"ru");
     for (const skip of [false,true]) {
       if (skip) {
         await source.keyboard.press("Shift+ArrowRight");

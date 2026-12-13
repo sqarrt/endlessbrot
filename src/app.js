@@ -13,6 +13,7 @@ function show() {
   clearTimeout(timer);
   document.body.classList.remove("idle");
   if (playing) timer = setTimeout(() => {
+    if (!languageMenu.hidden) return;
     if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
       document.body.classList.add("idle");
     }
@@ -161,19 +162,25 @@ function setAction(id, name, key) {
   element(id).title = name + " (" + key + ")";
 }
 
-const language=element("language");
+const language=element("language"), languageMenu=element("languages");
 let words, noticeKey, errorKey;
 for (const [code,dict] of Object.entries(languages)) {
-  const option=new Option(dict.name,code);
-  option.lang=code;
-  option.dir="auto";
-  language.add(option);
+  const option=document.createElement("button");
+  option.setAttribute("role","menuitemradio");
+  option.tabIndex=-1;
+  option.value=code;
+  const name=document.createElement("bdi");
+  name.lang=code;
+  name.textContent=dict.name;
+  option.append(name);
+  languageMenu.append(option);
 }
 
 function localize(code) {
   if (!Object.hasOwn(languages,code)) code="en";
   words=languages[code];
   language.value=code;
+  for (const option of languageMenu.children) option.setAttribute("aria-checked",String(option.value===code));
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
@@ -200,13 +207,28 @@ function localize(code) {
   if (errorKey) element("error").textContent=words[errorKey];
 }
 
-language.onchange=()=>{
-  localize(language.value);
-  try { localStorage.setItem("endlessbrot.language",language.value); } catch {}
-  window.chrome?.webview?.postMessage(language.value);
-  language.blur();
+function toggleLanguages(open,restoreFocus=true) {
+  languageMenu.hidden=!open;
+  language.setAttribute("aria-expanded",String(open));
+  if (open) languageMenu.querySelector('[aria-checked="true"]').focus();
+  else if (restoreFocus) language.focus({preventScroll:true});
   show();
+}
+language.onclick=()=>toggleLanguages(languageMenu.hidden);
+languageMenu.onclick=event=>{
+  const option=event.target.closest("button");
+  if (!option) return;
+  localize(option.value);
+  try { localStorage.setItem("endlessbrot.language",option.value); } catch {}
+  window.chrome?.webview?.postMessage(option.value);
+  toggleLanguages(false,!event.detail);
 };
+document.addEventListener("click",event=>{
+  if (languageMenu.hidden || language.contains(event.target) || languageMenu.contains(event.target)) return;
+  toggleLanguages(false,false);
+  // Dismissing the menu over the fractal must not steer the camera.
+  if (event.target===canvas) event.stopPropagation();
+},true);
 language.onfocus=show;
 language.onblur=show;
 
@@ -344,7 +366,22 @@ document.onfullscreenchange = () => {
   resize();
 };
 document.onkeydown = event => {
-  if (event.target===language) return;
+  if (!languageMenu.hidden) {
+    const items=Array.from(languageMenu.children);
+    const i=items.indexOf(document.activeElement);
+    const next={ArrowDown:(i+1)%items.length,ArrowUp:(i+items.length-1)%items.length,
+      Home:0,End:items.length-1}[event.key];
+    if (event.key==="Tab") { toggleLanguages(false); return; }
+    if (next!==undefined) items[next].focus();
+    else if (event.key==="Escape") toggleLanguages(false);
+    else return;
+    event.preventDefault();
+    return;
+  }
+  if (event.target===language && ["ArrowUp","ArrowDown","Space","Enter"].includes(event.code)) {
+    if (event.code.startsWith("Arrow")) { event.preventDefault(); toggleLanguages(true); }
+    return;
+  }
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {

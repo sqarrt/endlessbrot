@@ -16,13 +16,14 @@
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
     <span>Endlessbrot <small>by sqarrt</small></span>
   </div>
-  <label class="locale">
+  <button class="locale" id="language" aria-haspopup="menu" aria-expanded="false" aria-controls="languages">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
       <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/>
     </svg>
     <span id="locale-code" aria-hidden="true">EN</span>
-    <select id="language"></select>
-  </label>
+    <svg class="chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
+  </button>
+  <div id="languages" role="menu" aria-labelledby="language" hidden></div>
   <div id="scale"><span id="mantissa"></span><sup id="exponent"></sup></div>
 </header>
 <nav>

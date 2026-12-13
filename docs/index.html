@@ -46,6 +46,7 @@ header, nav {
 }
 header {
   inset: 0 0 auto;
+  z-index: 3;
   justify-content: space-between;
   padding: clamp(18px, 2.4vw, 36px);
   text-shadow: 0 1px 5px #000b;
@@ -54,7 +55,9 @@ header {
   background: linear-gradient(#0006, transparent);
 }
 .locale {
-  position: relative;
+  width: auto;
+  height: 34px;
+  border: 1px solid #ffffff20;
   margin-left: auto;
   display: flex;
   gap: 6px;
@@ -67,19 +70,66 @@ header {
   pointer-events: auto;
 }
 .locale svg { width: 16px; height: 16px }
-.locale:hover { background: #182135dc }
-.locale:focus-within { outline: 2px solid var(--accent) }
-.locale select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px;
-  color-scheme: dark;
-}
+.locale .chevron { width: 11px; height: 11px; transition: transform .16s ease }
+.locale[aria-expanded="true"] .chevron { transform: rotate(180deg) }
+.locale:enabled:hover, .locale[aria-expanded="true"] { background: #101729ed; color: var(--accent) }
+.locale:focus-visible { outline: 2px solid var(--accent) }
 body.idle .locale { pointer-events: none }
+#languages {
+  position: absolute;
+  top: calc(100% - clamp(18px, 2.4vw, 36px) + 8px);
+  right: clamp(18px, 2.4vw, 36px);
+  width: 196px;
+  max-height: calc(100dvh - 100px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+  border: 1px solid #dfeeff32;
+  border-radius: 20px;
+  background: #080f1cec;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 40px #0007;
+  text-shadow: none;
+  transform-origin: top right;
+}
+#languages button {
+  width: 100%;
+  height: 37px;
+  padding: 0 11px;
+  gap: 12px;
+  border-radius: 12px;
+  justify-content: flex-start;
+  font-size: 14px;
+}
+#languages button::before {
+  content: attr(value);
+  width: 18px;
+  color: #b6bfd5;
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+#languages button[aria-checked="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+#languages button[aria-checked="true"]::before { color: inherit }
+#languages button[aria-checked="true"]::after {
+  content: "";
+  margin-left: auto;
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+#languages button:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px }
+@media (prefers-reduced-motion: no-preference) {
+  #languages { animation: reveal .15s ease-out }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-4px) scale(.98) } }
+}
 .brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
 .brand small { margin-left: .25em; font-size: .72em; font-weight: 400; opacity: .8; white-space: nowrap }
 .brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
@@ -186,10 +236,11 @@ body.idle nav { transform: translate(-50%, 8px) }
   button, #random, #share { width: 36px }
   header { padding: 14px; gap: 6px }
   .locale { padding: 8px 6px }
+  #languages { right: 14px; top: calc(100% - 6px) }
   #scale { font-size: 13px }
 }
 @media (max-width: 392px) {
-  #skip, #locale-code { display: none }
+  #skip, #locale-code, .locale .chevron { display: none }
 }
 @media (max-width: 354px) {
   button, #random, #share { width: 34px }
@@ -215,13 +266,14 @@ body.idle nav { transform: translate(-50%, 8px) }
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
     <span>Endlessbrot <small>by sqarrt</small></span>
   </div>
-  <label class="locale">
+  <button class="locale" id="language" aria-haspopup="menu" aria-expanded="false" aria-controls="languages">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
       <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/>
     </svg>
     <span id="locale-code" aria-hidden="true">EN</span>
-    <select id="language"></select>
-  </label>
+    <svg class="chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
+  </button>
+  <div id="languages" role="menu" aria-labelledby="language" hidden></div>
   <div id="scale"><span id="mantissa"></span><sup id="exponent"></sup></div>
 </header>
 <nav>
@@ -2424,6 +2476,7 @@ function show() {
   clearTimeout(timer);
   document.body.classList.remove("idle");
   if (playing) timer = setTimeout(() => {
+    if (!languageMenu.hidden) return;
     if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
       document.body.classList.add("idle");
     }
@@ -2572,19 +2625,25 @@ function setAction(id, name, key) {
   element(id).title = name + " (" + key + ")";
 }
 
-const language=element("language");
+const language=element("language"), languageMenu=element("languages");
 let words, noticeKey, errorKey;
 for (const [code,dict] of Object.entries(languages)) {
-  const option=new Option(dict.name,code);
-  option.lang=code;
-  option.dir="auto";
-  language.add(option);
+  const option=document.createElement("button");
+  option.setAttribute("role","menuitemradio");
+  option.tabIndex=-1;
+  option.value=code;
+  const name=document.createElement("bdi");
+  name.lang=code;
+  name.textContent=dict.name;
+  option.append(name);
+  languageMenu.append(option);
 }
 
 function localize(code) {
   if (!Object.hasOwn(languages,code)) code="en";
   words=languages[code];
   language.value=code;
+  for (const option of languageMenu.children) option.setAttribute("aria-checked",String(option.value===code));
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
@@ -2611,13 +2670,28 @@ function localize(code) {
   if (errorKey) element("error").textContent=words[errorKey];
 }
 
-language.onchange=()=>{
-  localize(language.value);
-  try { localStorage.setItem("endlessbrot.language",language.value); } catch {}
-  window.chrome?.webview?.postMessage(language.value);
-  language.blur();
+function toggleLanguages(open,restoreFocus=true) {
+  languageMenu.hidden=!open;
+  language.setAttribute("aria-expanded",String(open));
+  if (open) languageMenu.querySelector('[aria-checked="true"]').focus();
+  else if (restoreFocus) language.focus({preventScroll:true});
   show();
+}
+language.onclick=()=>toggleLanguages(languageMenu.hidden);
+languageMenu.onclick=event=>{
+  const option=event.target.closest("button");
+  if (!option) return;
+  localize(option.value);
+  try { localStorage.setItem("endlessbrot.language",option.value); } catch {}
+  window.chrome?.webview?.postMessage(option.value);
+  toggleLanguages(false,!event.detail);
 };
+document.addEventListener("click",event=>{
+  if (languageMenu.hidden || language.contains(event.target) || languageMenu.contains(event.target)) return;
+  toggleLanguages(false,false);
+  // Dismissing the menu over the fractal must not steer the camera.
+  if (event.target===canvas) event.stopPropagation();
+},true);
 language.onfocus=show;
 language.onblur=show;
 
@@ -2755,7 +2829,22 @@ document.onfullscreenchange = () => {
   resize();
 };
 document.onkeydown = event => {
-  if (event.target===language) return;
+  if (!languageMenu.hidden) {
+    const items=Array.from(languageMenu.children);
+    const i=items.indexOf(document.activeElement);
+    const next={ArrowDown:(i+1)%items.length,ArrowUp:(i+items.length-1)%items.length,
+      Home:0,End:items.length-1}[event.key];
+    if (event.key==="Tab") { toggleLanguages(false); return; }
+    if (next!==undefined) items[next].focus();
+    else if (event.key==="Escape") toggleLanguages(false);
+    else return;
+    event.preventDefault();
+    return;
+  }
+  if (event.target===language && ["ArrowUp","ArrowDown","Space","Enter"].includes(event.code)) {
+    if (event.code.startsWith("Arrow")) { event.preventDefault(); toggleLanguages(true); }
+    return;
+  }
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {
