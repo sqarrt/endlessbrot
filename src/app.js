@@ -6,7 +6,7 @@ const routeHistory = [];
 const motion = new Motion();
 const tail = 512;
 let renderer, zoom, timer, quality, maxSize, noticeTimer;
-let request = 0, theme = 0, playing = true, lost = false, jumping = 0;
+let request = 0, theme = 0, playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
 function show() {
@@ -96,7 +96,7 @@ function syncAnimation() {
   if (request) cancelAnimationFrame(request);
   request = 0;
   motion.previous = null;
-  if (document.hidden || lost) return;
+  if (!zoom || !renderer || document.hidden || lost) return;
   if (playing || jumping) request = requestAnimationFrame(frame);
   else paint(true);
 }
@@ -135,29 +135,48 @@ function notice(text) {
   noticeTimer=setTimeout(()=>{ element("notice").textContent=""; },3200);
 }
 
+// A query identifies a separate page to the browser cache. Opening a
+// bookmark therefore fetches a compatible viewer even when an older
+// build is open in another tab. Preserve all old fragment links as well.
+function savedPosition() {
+  const url = new URL(location.href);
+  if (url.hash) return url.hash;
+  return url.searchParams.has("p") ? "#"+url.searchParams.get("p") : "";
+}
+
+function linkError(visible) {
+  element("invalid").hidden = !visible;
+  controls.hidden = visible;
+  element("scale").hidden = visible;
+}
+
 function sharedView(fragment) {
+  let saved;
   try {
-    const saved=Position.decode(fragment);
-    zoom=saved.zoom;
-    jumping=0;
-    motion.fraction=saved.fraction;
-    motion.rate=saved.rate;
-    motion.previous=null;
-    document.body.dataset.theme=theme=saved.theme;
-    changeSpeed(1);
-    playback(false);
-    return true;
+    saved=Position.decode(fragment);
   } catch {
-    notice("Не удалось прочитать ссылку. Проверьте, что она скопирована целиком.");
+    jumping=0;
+    playback(false);
+    linkError(true);
     return false;
   }
+  linkError(false);
+  zoom=saved.zoom;
+  jumping=0;
+  motion.fraction=saved.fraction;
+  motion.rate=saved.rate;
+  motion.previous=null;
+  document.body.dataset.theme=theme=saved.theme;
+  changeSpeed(1);
+  playback(false);
+  return true;
 }
 
 async function share() {
   if (jumping) { notice("Дождитесь окончания перемотки"); return; }
   const site=/^https?:$/.test(location.protocol)
     ? location.origin+location.pathname : "https://sqarrt.github.io/endlessbrot/";
-  const url=site+Position.encode(zoom,motion.fraction,motion.rate,theme);
+  const url=site+"?p="+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
   try {
     await navigator.clipboard.writeText(url);
   } catch {
@@ -197,15 +216,23 @@ function initGraphics() {
   element("error").textContent = "";
   lost = false;
   resize();
-  syncAnimation();
+  if (playing || jumping) syncAnimation();
 }
 
 element("play").onclick = pause;
 element("random").onclick = () => {
   newRoute();
-  if (location.hash) history.replaceState(null,"",location.href.split("#")[0]);
+  linkError(false);
+  changeSpeed(1);
+  if (savedPosition()) {
+    const url=new URL(location.href);
+    url.searchParams.delete("p");
+    url.hash="";
+    history.replaceState(null,"",url);
+  }
   playback(true);
 };
+element("recover").onclick = () => element("random").click();
 element("share").onclick = share;
 element("skip").onclick = event => skip(event.shiftKey);
 element("faster").onclick = () => changeSpeed(2);
@@ -226,6 +253,7 @@ document.onfullscreenchange = () => {
 };
 document.onkeydown = event => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {
     Space:"play", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
     Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
@@ -262,16 +290,27 @@ document.onvisibilitychange = syncAnimation;
 document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
-  const i=text.search(/#(?:2|v1\.)/);
-  if (i>=0 && renderer) sharedView(text.slice(i));
+  const match=text.match(/(?:#|[?&]p=)((?:2|v1\.)[A-Za-z0-9_-]+)/);
+  if (match && renderer) sharedView("#"+match[1]);
 };
-window.onhashchange = () => {
-  if (location.hash) sharedView(location.hash);
+function reopenPosition() {
+  const saved=savedPosition();
+  if (saved) sharedView(saved);
+}
+window.onhashchange = reopenPosition;
+window.onpageshow = event => {
+  if (event.persisted) reopenPosition();
 };
 window.onresize = resize;
 try {
-  if (!location.hash || !sharedView(location.hash)) newRoute();
-  changeSpeed(1);
+  const saved=savedPosition();
+  if (saved) {
+    sharedView(saved);
+  } else {
+    newRoute();
+    playing=true;
+    changeSpeed(1);
+  }
   initGraphics();
   show();
 } catch (error) {

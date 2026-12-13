@@ -83,6 +83,22 @@ body.idle { cursor: none }
 body.idle nav, body.idle header { opacity: 0; pointer-events: none }
 body.idle nav { transform: translate(-50%, 8px) }
 #error { position: fixed; inset: 45% 12px auto; text-align: center; white-space: pre-wrap; pointer-events: none }
+#invalid {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(390px, 90vw);
+  text-align: center;
+  padding: 26px;
+  border: 1px solid #dfeeff32;
+  border-radius: 20px;
+  background: #080f1cee;
+  box-shadow: 0 8px 36px #0005;
+}
+#invalid h1 { margin: 0; font-size: 19px }
+#invalid p { color: #cbd6e8; line-height: 1.55; margin: 12px 0 20px }
+#recover { width: auto; padding: 0 18px; color: #09141b; background: var(--accent) }
 #notice {
   position: fixed;
   left: 50%;

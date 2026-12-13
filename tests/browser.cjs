@@ -42,6 +42,15 @@ async function run() {
       Object.defineProperty(navigator,"clipboard",{value:{
         async writeText(s) { window.copied=s; }
       }});
+      window.drawCount=0;
+      const gl=WebGL2RenderingContext.prototype;
+      const draw=gl.drawArrays;
+      gl.drawArrays=function(...args) {
+        if (!window.drawCount++) {
+          window.firstFrame=[String(zoom.depth),motion.fraction,playing];
+        }
+        return draw.apply(this,args);
+      };
     });
     const source=await ctx.newPage();
     const response=await source.goto(url);
@@ -82,12 +91,13 @@ async function run() {
       assert.ok(a.bright>500);
       await source.locator("#share").click();
       const link=await source.evaluate(()=>window.copied);
-      assert.ok(link.startsWith(url+"#2"));
+      assert.ok(link.startsWith(url+"?p=2"));
       assert.ok(link.length<80);
       await friend.goto("about:blank");
       await friend.goto(link);
       const b=await pixels(friend);
       assert.deepEqual(b,a);
+      assert.deepEqual(await friend.evaluate(()=>window.firstFrame),[a.depth,a.fraction,false]);
       assert.equal(b.playing,false);
       assert.equal(await friend.locator("#error").textContent(),"");
       console.log("Matching paused GPU frames",a.depth,"URL characters",link.length,"hash",b.hash);
@@ -95,7 +105,7 @@ async function run() {
       await friend.waitForFunction(()=>playing && motion.fraction>.38);
       await friend.keyboard.press("Space");
       await friend.locator("#random").click();
-      assert.deepEqual(await friend.evaluate(()=>[location.hash,playing,String(zoom.depth)]),["",true,"0"]);
+      assert.deepEqual(await friend.evaluate(()=>[location.hash,location.search,playing,String(zoom.depth)]),["","",true,"0"]);
     }
     for (const width of [320,360,394,470,610,770,1280]) {
       await source.setViewportSize({width,height:640});
@@ -104,9 +114,36 @@ async function run() {
         return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
       }),"controls fit at "+width);
     }
+    // Both the original reported link and the new query form must start
+    // on the saved frame. Observe the first GPU draw before capturing it.
+    const mini="2ajHFQ1o7BMQJCfHo";
+    await friend.goto("about:blank");
+    await friend.goto(url+"#"+mini);
+    assert.deepEqual(await friend.evaluate(()=>window.firstFrame),["9",.25,false]);
+    const saved=await pixels(friend);
+    assert.equal(saved.playing,false);
+    await friend.locator("#share").click();
+    const permalink=await friend.evaluate(()=>window.copied);
+    assert.equal(permalink,url+"?p="+mini);
+    await friend.goto(permalink);
+    assert.deepEqual(await friend.evaluate(()=>window.firstFrame),["9",.25,false]);
+    await friend.waitForTimeout(300);
+    assert.deepEqual(await pixels(friend),saved);
+    await friend.keyboard.press("Space");
+    await friend.waitForFunction(()=>playing && motion.fraction>.26);
+    await friend.goto(url+"?p=broken");
+    assert.ok(await friend.locator("#invalid").isVisible());
+    assert.deepEqual(await friend.evaluate(()=>[playing,window.drawCount,!!zoom]),[false,0,false]);
+    await friend.locator("#recover").click();
+    await friend.waitForFunction(()=>playing && !!zoom);
+    assert.equal(friend.url(),url);
     await friend.goto(url+"#v1.broken");
-    await friend.waitForFunction(()=>playing && !!renderer);
-    assert.ok(await friend.locator("#notice").textContent());
+    await friend.locator("#invalid").waitFor();
+    assert.equal(await friend.evaluate(()=>playing),false);
+    await friend.goto(url+"#"+mini);
+    await friend.waitForFunction(()=>!playing && zoom.depth===9n && motion.fraction===.25);
+    assert.deepEqual(await pixels(friend),saved);
+    console.log("First frame paused at 2^9.25, query and fragment match. Invalid links stay stopped.");
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();
