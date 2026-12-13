@@ -30,7 +30,7 @@ class FractalRenderer {
     gl.disable(gl.DITHER);
     this.u = {};
     for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
-                       "tail", "theme", "antialias", "orbit", "first"]) {
+                       "tail", "theme", "orbit", "first"]) {
       this.u[key] = gl.getUniformLocation(program, key);
     }
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -41,10 +41,15 @@ class FractalRenderer {
     gl.uniform1i(this.u.tail, tail);
   }
 
-  draw(zoom, fraction, theme = 0, aa = 1) {
+  draw(zoom, fraction, theme = 0) {
     const {gl, u} = this;
     const {width, height} = gl.canvas;
-    gl.viewport(0, 0, width, height);
+    if (this.width !== width || this.height !== height) {
+      this.width = width;
+      this.height = height;
+      gl.viewport(0, 0, width, height);
+      gl.uniform2f(u.size, width, height);
+    }
     if (this.stream !== zoom.stream || this.last !== zoom.skipped ||
         this.revision !== zoom.stream.revision) {
       this.stream = zoom.stream;
@@ -57,17 +62,25 @@ class FractalRenderer {
     const [cx, cy] = this.stream.center;
     const offset = zoom.offset ? zoom.offset(fraction) :
       [(-.735 - cx)*scale*zoom.dc, -cy*scale*zoom.dc];
-    gl.uniform2f(u.size, width, height);
     gl.uniform2f(u.offset, offset[0], offset[1]);
-    gl.uniform1f(u.dc, zoom.dc);
     gl.uniform1f(u.scale, scale);
-    gl.uniform2f(u.a, zoom.ax, zoom.ay);
-    gl.uniform2f(u.b, zoom.bx, zoom.by);
-    gl.uniform2f(u.t, zoom.tx, zoom.ty);
-    gl.uniform1f(u.phase, Number(zoom.skipped % 32n));
-    gl.uniform1i(u.first, zoom.skipped === 1n);
-    gl.uniform1i(u.theme, theme);
-    gl.uniform1i(u.antialias, aa);
+    // Between doublings only pan and fractional magnification change.
+    if (this.camera !== zoom || this.depth !== zoom.depth ||
+        this.chartRevision !== zoom.stream.revision) {
+      this.camera = zoom;
+      this.depth = zoom.depth;
+      this.chartRevision = zoom.stream.revision;
+      gl.uniform1f(u.dc, zoom.dc);
+      gl.uniform2f(u.a, zoom.ax, zoom.ay);
+      gl.uniform2f(u.b, zoom.bx, zoom.by);
+      gl.uniform2f(u.t, zoom.tx, zoom.ty);
+      gl.uniform1f(u.phase, Number(zoom.skipped % 32n));
+      gl.uniform1i(u.first, zoom.skipped === 1n);
+    }
+    if (this.theme !== theme) {
+      this.theme = theme;
+      gl.uniform1i(u.theme, theme);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -83,7 +96,7 @@ class FractalRenderer {
   uniform highp sampler2D orbit;
   uniform vec2 size, a, b, t, offset;
   uniform float scale, dc, phase;
-  uniform int tail, theme, antialias;
+  uniform int tail, theme;
   uniform bool first;
   out vec4 outColor;
   const vec3 ink = vec3(.009, .014, .030);
@@ -140,31 +153,11 @@ class FractalRenderer {
 
     int j = 0, row = 0;
     float weight = 1.;
-    for (int i = 0; i < tail; i++) {
+    // Finish the divergent loop before shading so lanes can shade together.
+    int i = 0;
+    for (; i < tail; i++) {
       float d2 = dot(z, z);
-      if (d2 > 256.) {
-        float logRadius = .5 * log(d2);
-        float n = phase + float(i) + 1. - log2(logRadius);
-        float distance = sqrt(d2) * logRadius / max(length(deriv), 1e-20);
-        distance *= weight / scale;
-        vec2 normal = mul(z, vec2(deriv.x, -deriv.y));
-        normal /= max(length(normal), 1e-20);
-        float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
-        float glow = exp(-1.52 * sqrt(distance));
-        vec3 col = palette(n);
-        col *= .67 + .48 * light;
-        col += .10 * pow(light, 9.) * vec3(1., .96, .91);
-        col += .10 * exp(-4. * sqrt(distance)) * palette(n + 11.);
-        // Attenuate detail below one sample to keep filaments from sparkling.
-        float edge = smoothstep(.01, .82, distance / pixel);
-        float fade = 1. - smoothstep(float(tail) * .75, float(tail), float(i));
-        // The unresolved exterior can be very dense around a mini copy.
-        // Low-pass its rapidly alternating hue while keeping the edge
-        // distinguishable from pixels that did not escape.
-        float dense = 1. - smoothstep(.0005, .046, distance / pixel);
-        vec3 fine = .16 * col + (.035 + .19 * dense) * palette(10.5);
-        return mix(ink, mix(fine, col, edge), glow * fade);
-      }
+      if (d2 > 256.) break;
 
       // Perturbation with rebasing. Ref and delta are kept separate until
       // testing escape, even when adding them would erase the displacement.
@@ -184,20 +177,29 @@ class FractalRenderer {
       ref = texelFetch(orbit, ivec2(j, row), 0).rg;
       z = ref + delta;
     }
-    return ink;
+    if (i == tail) return ink;
+    float d2 = dot(z, z);
+    float logRadius = .5 * log(d2);
+    float n = phase + float(i) + 1. - log2(logRadius);
+    float distance = sqrt(d2) * logRadius / max(length(deriv), 1e-20);
+    distance *= weight / scale;
+    vec2 normal = mul(z, vec2(deriv.x, -deriv.y));
+    normal /= max(length(normal), 1e-20);
+    float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
+    float radius = sqrt(distance);
+    float glow = exp(-1.52 * radius);
+    vec3 col = palette(n);
+    col *= .67 + .48 * light;
+    col += .10 * pow(light, 9.) * vec3(1., .96, .91);
+    col += .10 * exp(-4. * radius) * palette(n + 11.);
+    return mix(ink, col, glow);
   }
 
   void main() {
     vec2 p = gl_FragCoord.xy;
-    vec3 c;
-    if (antialias >= 4) {
-      c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
-               + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
-    } else if (antialias == 2) {
-      c = .5 * (sampleSet(p + vec2(-.25, -.25)) + sampleSet(p + vec2(.25, .25)));
-    } else {
-      c = sampleSet(p);
-    }
+    // Rotated grid, identical in flight, on pause and for exports.
+    vec3 c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
+                 + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
     float noise = fract(52.982 * fract(dot(p, vec2(.06711056, .00583715))));
     outColor = vec4(c + (noise - .5) / 255., 1.);
   }`;

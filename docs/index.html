@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data: blob:">
 <title>Мандельброт ∞</title>
 <style>
 * { box-sizing: border-box }
@@ -216,7 +216,7 @@ body.idle nav { transform: translate(-50%, 8px) }
 <script>
 // A target is a fixed infinite itinerary. Only a short segment of its orbit
 // has to be decoded to draw a given frame.
-const MandelOrbit = (() => {
+function createOrbit() {
   "use strict";
 
   function mix(x) {
@@ -596,7 +596,8 @@ const MandelOrbit = (() => {
 
   return {choose, wordAt, wordsFrom, backward, refine, Zoom,
           generator, blockHash, candidate, makeWord, solve, inverse, Stream};
-})();
+}
+const MandelOrbit = createOrbit();
 if (typeof module !== "undefined") module.exports = MandelOrbit;
 
 </script>
@@ -1021,7 +1022,7 @@ if (typeof module !== "undefined") module.exports = Director;
 // Live camera. A screen coordinate u is measured in units of 2^-depth.
 // A change of course translates the entire local polynomial, including
 // derivatives. It never has to add a sub-pixel delta to a global double.
-const Pilot = ((orbit) => {
+function createPilot(orbit) {
   "use strict";
   const {inverse, generator, blockHash} = orbit;
   const clamp = x => Math.min(1,Math.max(0,x));
@@ -1467,8 +1468,16 @@ const Pilot = ((orbit) => {
     }
   }
 
-  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime};
-})(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
+  function study({q,seed,depth,memory}) {
+    const plan=search(q,seed,depth,memory);
+    let result;
+    do { result=plan.next(); } while (!result.done);
+    return result.value;
+  }
+
+  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+}
+const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;
 
 </script>
@@ -1747,6 +1756,10 @@ if (typeof module!=="undefined") module.exports=Position;
 <script>
 // Only the fractional octave and elapsed frame time use Number. The scale of
 // the whole view is never converted to a floating point number.
+const scaleFormat = new Intl.NumberFormat("ru-RU", {
+  minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+
 class Motion {
   constructor() {
     this.fraction = 0;
@@ -1773,7 +1786,7 @@ class Motion {
   label(depth) {
     if (depth < 14n) {
       const n = 2 ** (Number(depth) + this.fraction);
-      return [n.toLocaleString("ru-RU", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + "×", ""];
+      return [scaleFormat.format(n) + "×", ""];
     }
     if (depth > 10n ** 25n) {
       return [(2 ** this.fraction).toFixed(2).replace(".", ",") + " · 2", depth.toString()];
@@ -1787,62 +1800,7 @@ class Motion {
   }
 }
 
-// Always use the native drawing buffer. Vary only the subpixel sample
-// count, with hysteresis so a short spike cannot change the image quality.
-class Quality {
-  static levels = [1, 2, 4];
-  constructor(gl) {
-    this.gl = gl;
-    this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
-    this.level = 1;
-    this.frames = 0;
-    this.good = this.slow = 0;
-    this.query = null;
-    this.lastChange = 0;
-  }
-
-  get samples() { return Quality.levels[this.level]; }
-
-  observe(slow, fast, now) {
-    this.slow = slow ? this.slow + 1 : 0;
-    this.good = fast ? this.good + 1 : 0;
-    const minSlow = this.timer ? 5 : 14;
-    const minFast = this.timer ? 18 : 150;
-    if (this.slow >= minSlow && this.level > 0) {
-      this.level--;
-    } else if (this.good >= minFast && this.level < Quality.levels.length - 1 &&
-               now - this.lastChange > 1800) {
-      this.level++;
-    } else return;
-    this.lastChange = now;
-    this.good = this.slow = 0;
-  }
-
-  begin(now, elapsed) {
-    const {gl, timer, query} = this;
-    if (!timer) {
-      if (elapsed > 0) this.observe(elapsed > 36, elapsed < 18.5, now);
-      return false;
-    }
-    if (query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
-      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) {
-        const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
-        this.observe(ms > 24, ms < 8, now);
-      }
-      gl.deleteQuery(query);
-      this.query = null;
-    }
-    if (this.query || this.frames++ % 5 !== 0) return false;
-    this.query = gl.createQuery();
-    if (!this.query) return false;
-    gl.beginQuery(timer.TIME_ELAPSED_EXT, this.query);
-    return true;
-  }
-
-  end() { this.gl.endQuery(this.timer.TIME_ELAPSED_EXT); }
-}
-
-if (typeof module !== "undefined") module.exports = {Motion, Quality};
+if (typeof module !== "undefined") module.exports = {Motion};
 
 </script>
 <script>
@@ -1878,7 +1836,7 @@ class FractalRenderer {
     gl.disable(gl.DITHER);
     this.u = {};
     for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
-                       "tail", "theme", "antialias", "orbit", "first"]) {
+                       "tail", "theme", "orbit", "first"]) {
       this.u[key] = gl.getUniformLocation(program, key);
     }
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -1889,10 +1847,15 @@ class FractalRenderer {
     gl.uniform1i(this.u.tail, tail);
   }
 
-  draw(zoom, fraction, theme = 0, aa = 1) {
+  draw(zoom, fraction, theme = 0) {
     const {gl, u} = this;
     const {width, height} = gl.canvas;
-    gl.viewport(0, 0, width, height);
+    if (this.width !== width || this.height !== height) {
+      this.width = width;
+      this.height = height;
+      gl.viewport(0, 0, width, height);
+      gl.uniform2f(u.size, width, height);
+    }
     if (this.stream !== zoom.stream || this.last !== zoom.skipped ||
         this.revision !== zoom.stream.revision) {
       this.stream = zoom.stream;
@@ -1905,17 +1868,25 @@ class FractalRenderer {
     const [cx, cy] = this.stream.center;
     const offset = zoom.offset ? zoom.offset(fraction) :
       [(-.735 - cx)*scale*zoom.dc, -cy*scale*zoom.dc];
-    gl.uniform2f(u.size, width, height);
     gl.uniform2f(u.offset, offset[0], offset[1]);
-    gl.uniform1f(u.dc, zoom.dc);
     gl.uniform1f(u.scale, scale);
-    gl.uniform2f(u.a, zoom.ax, zoom.ay);
-    gl.uniform2f(u.b, zoom.bx, zoom.by);
-    gl.uniform2f(u.t, zoom.tx, zoom.ty);
-    gl.uniform1f(u.phase, Number(zoom.skipped % 32n));
-    gl.uniform1i(u.first, zoom.skipped === 1n);
-    gl.uniform1i(u.theme, theme);
-    gl.uniform1i(u.antialias, aa);
+    // Between doublings only pan and fractional magnification change.
+    if (this.camera !== zoom || this.depth !== zoom.depth ||
+        this.chartRevision !== zoom.stream.revision) {
+      this.camera = zoom;
+      this.depth = zoom.depth;
+      this.chartRevision = zoom.stream.revision;
+      gl.uniform1f(u.dc, zoom.dc);
+      gl.uniform2f(u.a, zoom.ax, zoom.ay);
+      gl.uniform2f(u.b, zoom.bx, zoom.by);
+      gl.uniform2f(u.t, zoom.tx, zoom.ty);
+      gl.uniform1f(u.phase, Number(zoom.skipped % 32n));
+      gl.uniform1i(u.first, zoom.skipped === 1n);
+    }
+    if (this.theme !== theme) {
+      this.theme = theme;
+      gl.uniform1i(u.theme, theme);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -1931,7 +1902,7 @@ class FractalRenderer {
   uniform highp sampler2D orbit;
   uniform vec2 size, a, b, t, offset;
   uniform float scale, dc, phase;
-  uniform int tail, theme, antialias;
+  uniform int tail, theme;
   uniform bool first;
   out vec4 outColor;
   const vec3 ink = vec3(.009, .014, .030);
@@ -1988,31 +1959,11 @@ class FractalRenderer {
 
     int j = 0, row = 0;
     float weight = 1.;
-    for (int i = 0; i < tail; i++) {
+    // Finish the divergent loop before shading so lanes can shade together.
+    int i = 0;
+    for (; i < tail; i++) {
       float d2 = dot(z, z);
-      if (d2 > 256.) {
-        float logRadius = .5 * log(d2);
-        float n = phase + float(i) + 1. - log2(logRadius);
-        float distance = sqrt(d2) * logRadius / max(length(deriv), 1e-20);
-        distance *= weight / scale;
-        vec2 normal = mul(z, vec2(deriv.x, -deriv.y));
-        normal /= max(length(normal), 1e-20);
-        float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
-        float glow = exp(-1.52 * sqrt(distance));
-        vec3 col = palette(n);
-        col *= .67 + .48 * light;
-        col += .10 * pow(light, 9.) * vec3(1., .96, .91);
-        col += .10 * exp(-4. * sqrt(distance)) * palette(n + 11.);
-        // Attenuate detail below one sample to keep filaments from sparkling.
-        float edge = smoothstep(.01, .82, distance / pixel);
-        float fade = 1. - smoothstep(float(tail) * .75, float(tail), float(i));
-        // The unresolved exterior can be very dense around a mini copy.
-        // Low-pass its rapidly alternating hue while keeping the edge
-        // distinguishable from pixels that did not escape.
-        float dense = 1. - smoothstep(.0005, .046, distance / pixel);
-        vec3 fine = .16 * col + (.035 + .19 * dense) * palette(10.5);
-        return mix(ink, mix(fine, col, edge), glow * fade);
-      }
+      if (d2 > 256.) break;
 
       // Perturbation with rebasing. Ref and delta are kept separate until
       // testing escape, even when adding them would erase the displacement.
@@ -2032,20 +1983,29 @@ class FractalRenderer {
       ref = texelFetch(orbit, ivec2(j, row), 0).rg;
       z = ref + delta;
     }
-    return ink;
+    if (i == tail) return ink;
+    float d2 = dot(z, z);
+    float logRadius = .5 * log(d2);
+    float n = phase + float(i) + 1. - log2(logRadius);
+    float distance = sqrt(d2) * logRadius / max(length(deriv), 1e-20);
+    distance *= weight / scale;
+    vec2 normal = mul(z, vec2(deriv.x, -deriv.y));
+    normal /= max(length(normal), 1e-20);
+    float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
+    float radius = sqrt(distance);
+    float glow = exp(-1.52 * radius);
+    vec3 col = palette(n);
+    col *= .67 + .48 * light;
+    col += .10 * pow(light, 9.) * vec3(1., .96, .91);
+    col += .10 * exp(-4. * radius) * palette(n + 11.);
+    return mix(ink, col, glow);
   }
 
   void main() {
     vec2 p = gl_FragCoord.xy;
-    vec3 c;
-    if (antialias >= 4) {
-      c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
-               + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
-    } else if (antialias == 2) {
-      c = .5 * (sampleSet(p + vec2(-.25, -.25)) + sampleSet(p + vec2(.25, .25)));
-    } else {
-      c = sampleSet(p);
-    }
+    // Rotated grid, identical in flight, on pause and for exports.
+    vec3 c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
+                 + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
     float noise = fract(52.982 * fract(dot(p, vec2(.06711056, .00583715))));
     outColor = vec4(c + (noise - .5) / 255., 1.);
   }`;
@@ -2060,7 +2020,7 @@ const controls = document.querySelector("nav");
 const routeHistory = [];
 const motion = new Motion();
 const tail = 512;
-let renderer, zoom, timer, quality, maxSize, noticeTimer;
+let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = 0, playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
@@ -2077,18 +2037,18 @@ function show() {
 function label() {
   if (document.body.classList.contains("idle")) return;
   const [mantissa, exponent] = motion.label(zoom.depth);
-  element("mantissa").textContent = mantissa;
-  element("exponent").textContent = exponent;
+  const m = element("mantissa"), e = element("exponent");
+  if (m.textContent !== mantissa) m.textContent = mantissa;
+  if (e.textContent !== exponent) e.textContent = exponent;
 }
 
-function paint(highQuality = !playing) {
+function paint() {
   if (!zoom || !renderer || lost) return;
-  const samples = highQuality ? 4 : quality.samples;
   const w = Math.max(1, Math.round(screenWidth));
   const h = Math.max(1, Math.round(screenHeight));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
-  renderer.draw(zoom, motion.fraction, theme, samples);
+  renderer.draw(zoom, motion.fraction, theme);
   label();
 }
 
@@ -2120,6 +2080,48 @@ function newRoute() {
   }
 }
 
+// The same planner runs in a blob worker even in the standalone file.
+// A seek, restart or synchronous turn invalidates the outstanding prediction.
+let scoutWorker, pending, serial = 0;
+function disableWorker() {
+  scoutWorker?.terminate();
+  scoutWorker = null;
+  pending = null;
+}
+
+function scoutAhead() {
+  if (zoom.choice !== null) return;
+  if (scoutWorker === undefined) {
+    const code = [
+      createOrbit.toString(), createPilot.toString(),
+      "const pilot=createPilot(createOrbit());",
+      "onmessage=({data})=>postMessage({id:data.id,choice:pilot.study(data)});"
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
+    try {
+      scoutWorker = new Worker(url);
+      scoutWorker.onerror = disableWorker;
+      scoutWorker.onmessage = ({data}) => {
+        if (pending?.id !== data.id) return;
+        if (pending.camera === zoom && pending.depth === zoom.nextTurn && !jumping) {
+          zoom.choice = data.choice;
+        }
+        pending = null;
+      };
+    } catch {
+      disableWorker();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  if (!scoutWorker) return zoom.scout();
+  const depth = zoom.nextTurn;
+  if (pending?.camera === zoom && pending.depth === depth) return;
+  const q = Pilot.predict(zoom, Number(depth - zoom.depth));
+  pending = {camera:zoom, depth, id:++serial};
+  scoutWorker.postMessage({id:serial, q, seed:zoom.seed, depth, memory:zoom.memory});
+}
+
 function frame(now) {
   request = 0;
   if (document.hidden || lost) return;
@@ -2136,14 +2138,12 @@ function frame(now) {
       request = requestAnimationFrame(frame);
       return;
     }
-    if (!playing) { paint(true); return; }
+    if (!playing) { paint(); return; }
   }
   if (!playing) return;
-  const elapsed = motion.step(zoom, now);
-  zoom.scout();
-  const measuring = quality.begin(now, elapsed);
-  paint(false);
-  if (measuring) quality.end();
+  motion.step(zoom, now);
+  scoutAhead();
+  paint();
   request = requestAnimationFrame(frame);
 }
 
@@ -2153,7 +2153,7 @@ function syncAnimation() {
   motion.previous = null;
   if (!zoom || !renderer || document.hidden || lost) return;
   if (playing || jumping) request = requestAnimationFrame(frame);
-  else paint(true);
+  else paint();
 }
 
 function changeSpeed(factor) {
@@ -2165,6 +2165,7 @@ function changeSpeed(factor) {
 
 function skip(million) {
   if (jumping || lost) return;
+  pending = null;
   jumping = million ? 1_000_000 : 4096;
   syncAnimation();
 }
@@ -2251,7 +2252,7 @@ async function share() {
 }
 
 function snapshot() {
-  paint(true);
+  paint();
   const name = "Mandelbrot-" + zoom.seed.toString(16) +
     "-2pow" + zoom.depth + "-" + Math.floor(motion.fraction * 1000) + ".png";
   canvas.toBlob(blob => {
@@ -2266,7 +2267,6 @@ function snapshot() {
 
 function initGraphics() {
   renderer = new FractalRenderer(canvas, tail);
-  quality = new Quality(renderer.gl);
   maxSize = renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS);
   element("error").textContent = "";
   lost = false;

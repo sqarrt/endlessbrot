@@ -5,7 +5,7 @@ const controls = document.querySelector("nav");
 const routeHistory = [];
 const motion = new Motion();
 const tail = 512;
-let renderer, zoom, timer, quality, maxSize, noticeTimer;
+let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = 0, playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
@@ -22,18 +22,18 @@ function show() {
 function label() {
   if (document.body.classList.contains("idle")) return;
   const [mantissa, exponent] = motion.label(zoom.depth);
-  element("mantissa").textContent = mantissa;
-  element("exponent").textContent = exponent;
+  const m = element("mantissa"), e = element("exponent");
+  if (m.textContent !== mantissa) m.textContent = mantissa;
+  if (e.textContent !== exponent) e.textContent = exponent;
 }
 
-function paint(highQuality = !playing) {
+function paint() {
   if (!zoom || !renderer || lost) return;
-  const samples = highQuality ? 4 : quality.samples;
   const w = Math.max(1, Math.round(screenWidth));
   const h = Math.max(1, Math.round(screenHeight));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
-  renderer.draw(zoom, motion.fraction, theme, samples);
+  renderer.draw(zoom, motion.fraction, theme);
   label();
 }
 
@@ -65,6 +65,48 @@ function newRoute() {
   }
 }
 
+// The same planner runs in a blob worker even in the standalone file.
+// A seek, restart or synchronous turn invalidates the outstanding prediction.
+let scoutWorker, pending, serial = 0;
+function disableWorker() {
+  scoutWorker?.terminate();
+  scoutWorker = null;
+  pending = null;
+}
+
+function scoutAhead() {
+  if (zoom.choice !== null) return;
+  if (scoutWorker === undefined) {
+    const code = [
+      createOrbit.toString(), createPilot.toString(),
+      "const pilot=createPilot(createOrbit());",
+      "onmessage=({data})=>postMessage({id:data.id,choice:pilot.study(data)});"
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
+    try {
+      scoutWorker = new Worker(url);
+      scoutWorker.onerror = disableWorker;
+      scoutWorker.onmessage = ({data}) => {
+        if (pending?.id !== data.id) return;
+        if (pending.camera === zoom && pending.depth === zoom.nextTurn && !jumping) {
+          zoom.choice = data.choice;
+        }
+        pending = null;
+      };
+    } catch {
+      disableWorker();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  if (!scoutWorker) return zoom.scout();
+  const depth = zoom.nextTurn;
+  if (pending?.camera === zoom && pending.depth === depth) return;
+  const q = Pilot.predict(zoom, Number(depth - zoom.depth));
+  pending = {camera:zoom, depth, id:++serial};
+  scoutWorker.postMessage({id:serial, q, seed:zoom.seed, depth, memory:zoom.memory});
+}
+
 function frame(now) {
   request = 0;
   if (document.hidden || lost) return;
@@ -81,14 +123,12 @@ function frame(now) {
       request = requestAnimationFrame(frame);
       return;
     }
-    if (!playing) { paint(true); return; }
+    if (!playing) { paint(); return; }
   }
   if (!playing) return;
-  const elapsed = motion.step(zoom, now);
-  zoom.scout();
-  const measuring = quality.begin(now, elapsed);
-  paint(false);
-  if (measuring) quality.end();
+  motion.step(zoom, now);
+  scoutAhead();
+  paint();
   request = requestAnimationFrame(frame);
 }
 
@@ -98,7 +138,7 @@ function syncAnimation() {
   motion.previous = null;
   if (!zoom || !renderer || document.hidden || lost) return;
   if (playing || jumping) request = requestAnimationFrame(frame);
-  else paint(true);
+  else paint();
 }
 
 function changeSpeed(factor) {
@@ -110,6 +150,7 @@ function changeSpeed(factor) {
 
 function skip(million) {
   if (jumping || lost) return;
+  pending = null;
   jumping = million ? 1_000_000 : 4096;
   syncAnimation();
 }
@@ -196,7 +237,7 @@ async function share() {
 }
 
 function snapshot() {
-  paint(true);
+  paint();
   const name = "Mandelbrot-" + zoom.seed.toString(16) +
     "-2pow" + zoom.depth + "-" + Math.floor(motion.fraction * 1000) + ".png";
   canvas.toBlob(blob => {
@@ -211,7 +252,6 @@ function snapshot() {
 
 function initGraphics() {
   renderer = new FractalRenderer(canvas, tail);
-  quality = new Quality(renderer.gl);
   maxSize = renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS);
   element("error").textContent = "";
   lost = false;

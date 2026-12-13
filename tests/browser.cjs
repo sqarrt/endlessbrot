@@ -7,7 +7,7 @@ const assert=require("node:assert/strict");
 
 async function pixels(page) {
   return page.evaluate(()=>{
-    paint(true);
+    paint();
     const gl=renderer.gl, data=new Uint8Array(canvas.width*canvas.height*4);
     gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
     let hash=0, bright=0;
@@ -57,19 +57,21 @@ async function run() {
     assert.ok(response.ok());
     await source.waitForFunction(()=>typeof zoom!=="undefined" && playing && zoom && motion.fraction>0);
     await source.keyboard.press("Space");
-    const sizing=await source.evaluate(()=>{
-      const changes=[];
-      for (let i=0; i<80; i++) {
-        quality.observe(true,false,i*100);
-        if (i===0 || i===5 || i===79) {
-          paint(false);
-          changes.push([canvas.width,canvas.height,quality.samples]);
-        }
-      }
-      return changes;
+    await source.waitForFunction(()=>!!zoom.choice);
+    const check=await source.evaluate(()=>{
+      const expected=Pilot.study({
+        q:Pilot.predict(zoom,Number(zoom.nextTurn-zoom.depth)),
+        seed:zoom.seed,depth:zoom.nextTurn,memory:zoom.memory
+      });
+      return [canvas.width,canvas.height,!!scoutWorker,
+        JSON.stringify(expected)===JSON.stringify(zoom.choice)];
     });
-    for (const [w,h] of sizing) assert.deepEqual([w,h],[896,504]);
-    assert.equal(sizing.at(-1)[2],1);
+    assert.deepEqual(check,[896,504,true,true]);
+    const paused=await pixels(source);
+    await source.evaluate(()=>{playing=true;});
+    const moving=await pixels(source);
+    assert.deepEqual(moving,{...paused,playing:true});
+    await source.evaluate(()=>{playing=false;});
     assert.equal(await source.locator("select").count(),0);
     assert.equal(await source.locator("#random").textContent().then(s=>s.trim()),"Начать заново");
     await source.keyboard.press("ArrowUp");

@@ -1,7 +1,7 @@
 // Live camera. A screen coordinate u is measured in units of 2^-depth.
 // A change of course translates the entire local polynomial, including
 // derivatives. It never has to add a sub-pixel delta to a global double.
-const Pilot = ((orbit) => {
+function createPilot(orbit) {
   "use strict";
   const {inverse, generator, blockHash} = orbit;
   const clamp = x => Math.min(1,Math.max(0,x));
@@ -447,6 +447,14 @@ const Pilot = ((orbit) => {
     }
   }
 
-  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime};
-})(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
+  function study({q,seed,depth,memory}) {
+    const plan=search(q,seed,depth,memory);
+    let result;
+    do { result=plan.next(); } while (!result.done);
+    return result.value;
+  }
+
+  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+}
+const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;

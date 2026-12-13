@@ -1,5 +1,9 @@
 // Only the fractional octave and elapsed frame time use Number. The scale of
 // the whole view is never converted to a floating point number.
+const scaleFormat = new Intl.NumberFormat("ru-RU", {
+  minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+
 class Motion {
   constructor() {
     this.fraction = 0;
@@ -26,7 +30,7 @@ class Motion {
   label(depth) {
     if (depth < 14n) {
       const n = 2 ** (Number(depth) + this.fraction);
-      return [n.toLocaleString("ru-RU", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + "×", ""];
+      return [scaleFormat.format(n) + "×", ""];
     }
     if (depth > 10n ** 25n) {
       return [(2 ** this.fraction).toFixed(2).replace(".", ",") + " · 2", depth.toString()];
@@ -40,59 +44,4 @@ class Motion {
   }
 }
 
-// Always use the native drawing buffer. Vary only the subpixel sample
-// count, with hysteresis so a short spike cannot change the image quality.
-class Quality {
-  static levels = [1, 2, 4];
-  constructor(gl) {
-    this.gl = gl;
-    this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
-    this.level = 1;
-    this.frames = 0;
-    this.good = this.slow = 0;
-    this.query = null;
-    this.lastChange = 0;
-  }
-
-  get samples() { return Quality.levels[this.level]; }
-
-  observe(slow, fast, now) {
-    this.slow = slow ? this.slow + 1 : 0;
-    this.good = fast ? this.good + 1 : 0;
-    const minSlow = this.timer ? 5 : 14;
-    const minFast = this.timer ? 18 : 150;
-    if (this.slow >= minSlow && this.level > 0) {
-      this.level--;
-    } else if (this.good >= minFast && this.level < Quality.levels.length - 1 &&
-               now - this.lastChange > 1800) {
-      this.level++;
-    } else return;
-    this.lastChange = now;
-    this.good = this.slow = 0;
-  }
-
-  begin(now, elapsed) {
-    const {gl, timer, query} = this;
-    if (!timer) {
-      if (elapsed > 0) this.observe(elapsed > 36, elapsed < 18.5, now);
-      return false;
-    }
-    if (query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
-      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) {
-        const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
-        this.observe(ms > 24, ms < 8, now);
-      }
-      gl.deleteQuery(query);
-      this.query = null;
-    }
-    if (this.query || this.frames++ % 5 !== 0) return false;
-    this.query = gl.createQuery();
-    if (!this.query) return false;
-    gl.beginQuery(timer.TIME_ELAPSED_EXT, this.query);
-    return true;
-  }
-
-  end() { this.gl.endQuery(this.timer.TIME_ELAPSED_EXT); }
-}
-
-if (typeof module !== "undefined") module.exports = {Motion, Quality};
+if (typeof module !== "undefined") module.exports = {Motion};

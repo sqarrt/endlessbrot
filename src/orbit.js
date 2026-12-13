@@ -1,6 +1,6 @@
 // A target is a fixed infinite itinerary. Only a short segment of its orbit
 // has to be decoded to draw a given frame.
-const MandelOrbit = (() => {
+function createOrbit() {
   "use strict";
 
   function mix(x) {
@@ -380,5 +380,6 @@ const MandelOrbit = (() => {
 
   return {choose, wordAt, wordsFrom, backward, refine, Zoom,
           generator, blockHash, candidate, makeWord, solve, inverse, Stream};
-})();
+}
+const MandelOrbit = createOrbit();
 if (typeof module !== "undefined") module.exports = MandelOrbit;
