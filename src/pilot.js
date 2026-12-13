@@ -10,7 +10,8 @@ const Pilot = ((orbit) => {
     const [x,y] = z.stream.queue[z.stream.head];
     const [cx,cy] = z.stream.center;
     const {ax,ay,bx,by,tx,ty,dc} = z;
-    return {x,y,cx,cy,ax,ay,bx,by,tx,ty,dc};
+    const repeating=z.stream.landing?.remaining===0;
+    return {x,y,cx,cy,ax,ay,bx,by,tx,ty,dc,repeating};
   }
 
   // Translate z(u)=z0 + Au + Bu² + Tu³ and its Taylor coefficients.
@@ -191,39 +192,64 @@ const Pilot = ((orbit) => {
     return clamp(d/(a.length*60));
   }
 
+  // Choose the best *window* of the approach. Ignore the first four
+  // doublings for arrival purposes: the camera is still lining up with
+  // the target there. Continue straight for three doublings past the peak.
+  function approach(q,memory) {
+    const views=[];
+    let peak=0, arrival=6, signature;
+    for (let d=1; d<=14; d++) views[d]=inspect(q,2**-d);
+    for (let d=6; d<=11; d++) {
+      const current=views[d];
+      let novelty=1;
+      for (const past of memory) novelty=Math.min(novelty,difference(current.signature,past));
+      const score=.25*views[d-1].score+.5*current.score+.25*views[d+1].score+.12*novelty;
+      if (score>peak || !signature) {
+        peak=score; arrival=d; signature=current.signature;
+      }
+    }
+    const hold=arrival+3;
+    let total=0, low=1, variation=0;
+    for (let i=1; i<=hold; i++) {
+      const {score,signature}=views[i];
+      total+=score;
+      low=Math.min(low,score);
+      if (i>=3) variation+=difference(views[i-2].signature,signature);
+    }
+    const merit=.44*total/hold+.19*low+.37*peak+.31*variation/(hold-2);
+    return {merit,hold,signature,arrival};
+  }
+
   // Run a few small previews per animation frame. A candidate is judged by
   // the entire approach, so an intricate speck surrounded by empty space
   // doesn't win on the merit of a single image.
   function* search(q,seed,depth,memory) {
     const random=generator(blockHash(seed,depth));
+    const straight=approach(q,memory);
     const sites=regions(q,random);
     yield;
     let best=null, highest=-Infinity;
     for (const {u,v} of sites) {
-      const path=trace(q,u,v,72+random()*260);
+      const path=trace(q,u,v,1200+random()*7000);
       if (!path) continue;
       const sign=random()<.65 ? -1 : 1;
       const view=target(q,u,v,path,sign) || target(q,u,v,path,-sign);
       if (!view) continue;
       const {p}=view;
       const radius=Math.hypot(view.u,view.v);
-      if (radius>1.02) continue;
-      let total=0, low=1, variation=0, previous=null, novelty=1;
-      for (const scale of [.5,.25,.125,.0625,.03125]) {
-        const {score,signature}=inspect(p,scale);
-        total+=score;
-        low=Math.min(low,score);
-        if (previous) variation+=difference(previous,signature);
-        if (scale===.0625) {
-          view.signature=signature;
-          for (const past of memory) novelty=Math.min(novelty,difference(signature,past));
-        }
-        previous=signature;
-      }
-      const merit=.155*total+.225*low+.055*variation+.19*novelty
-        - .12*radius*radius + .044*random();
-      if (merit>highest) { highest=merit; best=view; }
+      if (radius>1.02 || (q.repeating && radius<.06)) continue;
+      const preview=approach(p,memory);
+      const merit=preview.merit-.11*radius*radius+.024*random();
+      if (merit>highest) { highest=merit; best={...view,...preview}; }
       yield;
+    }
+    // An already interesting forward view wins close calls. Re-evaluate
+    // later without changing the reference or starting a new pan.
+    // At the fixed point, going straight only magnifies a rotating
+    // self-similar motif forever. Prefer a new composition in that case.
+    const repeated=q.repeating ? .31 : 0;
+    if (!best || highest<straight.merit+.055-repeated) {
+      return {...straight,stay:true};
     }
     return best;
   }
@@ -254,7 +280,9 @@ const Pilot = ((orbit) => {
       this.initial=this.stream.center.slice();
       this.seed=route.seed;
       this.memory=[];
-      this.nextTurn=5n;
+      const size=route.landmark?.size;
+      const first=size ? Math.max(12,Math.ceil(-Math.log2(size))+3) : 13;
+      this.nextTurn=BigInt(first);
       this.pan=null;
       this.plan=null;
       this.choice=null;
@@ -294,20 +322,20 @@ const Pilot = ((orbit) => {
     }
 
     turn(view) {
-      const {u,v,p,points,sign,signature}=view;
+      const {u,v,p,points,sign}=view;
       this.stream.steer([p.cx,p.cy],points,sign,this.skipped);
       this.ax=p.ax; this.ay=p.ay; this.bx=p.bx; this.by=p.by;
       this.pan={start:this.depth,u,v};
-      this.memory.push(signature);
-      if (this.memory.length>5) this.memory.shift();
     }
 
     double() {
       super.double();
       if (this.depth<this.nextTurn) return;
       this.scout(Infinity);
-      if (this.choice) this.turn(this.choice);
-      this.nextTurn=this.depth+(this.choice ? 4n : 1n);
+      if (!this.choice.stay) this.turn(this.choice);
+      this.memory.push(this.choice.signature);
+      if (this.memory.length>5) this.memory.shift();
+      this.nextTurn=this.depth+BigInt(this.choice.hold);
       this.choice=null;
     }
 

@@ -15,14 +15,21 @@ function rows(z) {
 test("turns preserve the camera centre and local orbit, even below double precision",()=>{
   for (const seed of [0,11,205]) {
     const z=new Pilot.Camera(O.choose(seed));
-    let turns=0, moved=0;
+    let turns=0, moved=0, lastTurn=0;
     for (let d=1;d<=160;d++) {
       if (z.nextTurn!==z.depth+1n) { z.double(); continue; }
       const before=z.offset(1);
       const old=Pilot.chart(z);
       const oldN=z.skipped;
+      z.scout(Infinity);
+      const {arrival,hold}=z.choice;
+      assert.ok(arrival>=6 && arrival<=11);
+      assert.equal(hold,arrival+3);
       z.double();
+      assert.equal(z.nextTurn-z.depth,BigInt(hold));
       if (!z.pan || z.pan.start!==z.depth) continue;
+      assert.ok(d-lastTurn>=9);
+      lastTurn=d;
       turns++;
       const after=z.offset(0);
       const {u,v}=z.pan;
@@ -38,8 +45,17 @@ test("turns preserve the camera centre and local orbit, even below double precis
       const future=z.offset(4);
       assert.ok(Math.hypot(...future)<.004);
     }
-    assert.ok(turns>=38 && moved>=28);
+    assert.ok(turns>=4 && moved>=3);
   }
+});
+
+test("the first approach reaches a miniature before any turn",()=>{
+  const route=Director.pick(1,"island");
+  const z=new Pilot.Camera(route);
+  const best=Math.ceil(-Math.log2(route.landmark.size));
+  assert.ok(z.nextTurn>=BigInt(best+3));
+  for (let i=0;i<best+2;i++) z.double();
+  assert.equal(z.pan,null);
 });
 
 test("sharing preserves every reference sample and resumes the same flight",()=>{

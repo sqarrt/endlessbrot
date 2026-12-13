@@ -95,7 +95,7 @@ const Position = ((orbit,pilot) => {
     z.depth=uint(); z.skipped=uint(); z.seed=Number(uint());
     check(z.skipped>=1n && z.seed<=0xffffffff);
     const theme=byte(), speed=byte(), ahead=byte(), fraction=number();
-    check(theme<3 && speed<=7 && ahead>=1 && ahead<=5 && fraction>=0 && fraction<1);
+    check(theme<3 && speed<=7 && ahead>=1 && ahead<=24 && fraction>=0 && fraction<1);
     z.nextTurn=z.depth+BigInt(ahead);
     const center=pair();
     z.initial=z.depth<=96n ? pair() : center.slice();
