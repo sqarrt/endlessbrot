@@ -40,27 +40,27 @@ class Motion {
   }
 }
 
-// Keep motion independent of GPU load. Prefer native pixels, reduce spatial
-// supersampling first, and drop resolution only on slower devices.
+// Always use the native drawing buffer. Vary only the subpixel sample
+// count, with hysteresis so a short spike cannot change the image quality.
 class Quality {
-  static levels = [[.32, 1], [.46, 1], [.62, 1], [.79, 1], [1, 1], [1, 2], [1, 4]];
+  static levels = [1, 2, 4];
   constructor(gl) {
     this.gl = gl;
     this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
-    this.level = 5;
+    this.level = 1;
     this.frames = 0;
     this.good = this.slow = 0;
     this.query = null;
     this.lastChange = 0;
   }
 
-  get setting() { return Quality.levels[this.level]; }
+  get samples() { return Quality.levels[this.level]; }
 
   observe(slow, fast, now) {
     this.slow = slow ? this.slow + 1 : 0;
     this.good = fast ? this.good + 1 : 0;
-    const minSlow = this.timer ? 2 : 5;
-    const minFast = this.timer ? 12 : 180;
+    const minSlow = this.timer ? 5 : 14;
+    const minFast = this.timer ? 18 : 150;
     if (this.slow >= minSlow && this.level > 0) {
       this.level--;
     } else if (this.good >= minFast && this.level < Quality.levels.length - 1 &&
@@ -74,13 +74,13 @@ class Quality {
   begin(now, elapsed) {
     const {gl, timer, query} = this;
     if (!timer) {
-      if (elapsed > 0) this.observe(elapsed > 24, elapsed < 18.5, now);
+      if (elapsed > 0) this.observe(elapsed > 36, elapsed < 18.5, now);
       return false;
     }
     if (query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
       if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) {
         const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
-        this.observe(ms > 11, ms < 3.8, now);
+        this.observe(ms > 24, ms < 8, now);
       }
       gl.deleteQuery(query);
       this.query = null;

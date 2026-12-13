@@ -23,12 +23,12 @@ test("turns preserve the camera centre and local orbit, even below double precis
       const oldN=z.skipped;
       z.scout(Infinity);
       const {arrival,hold}=z.choice;
-      assert.ok(arrival>=6 && arrival<=11);
-      assert.equal(hold,arrival+3);
+      if (!z.choice.stay) assert.equal(hold,Math.max(16,arrival+3));
+      assert.equal(z.stream.landing.remaining,0,"no steering before arrival");
       z.double();
       assert.equal(z.nextTurn-z.depth,BigInt(hold));
       if (!z.pan || z.pan.start!==z.depth) continue;
-      assert.ok(d-lastTurn>=9);
+      assert.ok(d-lastTurn>=16);
       lastTurn=d;
       turns++;
       const after=z.offset(0);
@@ -45,7 +45,7 @@ test("turns preserve the camera centre and local orbit, even below double precis
       const future=z.offset(4);
       assert.ok(Math.hypot(...future)<.004);
     }
-    assert.ok(turns>=4 && moved>=3);
+    assert.ok(turns>=3 && moved>=2);
   }
 });
 
@@ -65,7 +65,7 @@ test("sharing preserves every reference sample and resumes the same flight",()=>
     while (z.depth<depth) z.double();
     z.scout(.1);
     const code=Position.encode(z,.4375,.25,2);
-    assert.ok(code.length<600);
+    assert.ok(code.startsWith("#2") && code.length<66);
     const state=Position.decode(code);
     assert.equal(state.fraction,.4375);
     assert.equal(state.rate,.25);
@@ -91,8 +91,68 @@ test("sharing preserves every reference sample and resumes the same flight",()=>
 test("bad bookmarks and unsupported versions are rejected",()=>{
   const z=new Pilot.Camera(O.choose(7));
   const code=Position.encode(z,0,.5,0);
-  for (const bad of [code.slice(0,-8),code.replace("#v1.","#v2."),code+"-", "#v1.!!!",
+  for (const bad of [code.slice(0,-8),code.replace("#2","#3"),code+"-", "#v1.!!!",
     "#v1."+"X".repeat(2200),code.slice(0,8)+"x0"+code.slice(10)]) {
     assert.throws(()=>Position.decode(bad));
   }
+});
+
+test("a turn finishes every branch, then keeps the exact centre for another 8x",()=>{
+  for (const seed of [1,2,9,11,101]) {
+    const z=new Pilot.Camera(Director.pick(seed));
+    for (let leg=0; leg<5; leg++) {
+      const end=z.nextTurn;
+      const at=z.depth;
+      const old=z.pan;
+      while (z.stream.landing.remaining>0) {
+        z.double();
+        assert.ok(z.depth<end);
+        assert.equal(z.pan,old);
+      }
+      assert.ok(end-z.depth>=3n,"leaves the branch too soon");
+      while (z.depth+1n<end) {
+        z.double();
+        assert.equal(z.pan,old);
+      }
+      z.double();
+      assert.ok(z.nextTurn>end);
+      if (z.pan!==old) assert.ok(end-at>=10n);
+    }
+  }
+});
+
+test("previously published v1 links still restore and play",()=>{
+  const code="#v1.CwHEya66DgADAgAAAAAAANA_VWy9xEKP6b8eCKcmRRvHv1VsvcRCj-m_HginJkUbx78ElgGqqmYmqaqZmaiqqqqqqqqqqqq7qqqamZCL7iaqqqqqqqqqqqq6CwC0iSz5";
+  const {zoom,fraction}=Position.decode(code);
+  assert.equal(zoom.depth,11n);
+  assert.equal(fraction,.25);
+  assert.equal(Position.encode(zoom,.25,.5,0),code);
+  for (let i=0;i<80;i++) zoom.double();
+  const view=Position.decode(Position.encode(zoom,.333,.5,0)).zoom;
+  assert.deepEqual(rows(view),rows(zoom));
+});
+
+test("short bookmarks cover free starts, chunked skips, exact timing and further sharing",()=>{
+  const z=new Pilot.Camera(O.choose(16));
+  const fraction=.1234567890123456;
+  for (let i=0;i<74;i++) z.double();
+  z.jump(4096,true);
+  for (let i=0;i<3;i++) z.double();
+  z.jump(4096,false);
+  z.jump(1000000-4096,true);
+  const code=Position.encode(z,fraction,8,2);
+  assert.ok(code.length<50);
+  const state=Position.decode(code);
+  assert.equal(state.fraction,fraction);
+  assert.equal(state.rate,8);
+  assert.equal(state.theme,2);
+  const friend=state.zoom;
+  assert.deepEqual(friend.tour,z.tour);
+  assert.deepEqual(friend.memory,z.memory);
+  assert.equal(friend.depth,z.depth);
+  assert.equal(friend.skipped,z.skipped);
+  assert.deepEqual(rows(friend),rows(z));
+  for (let i=0;i<40;i++) { z.double(); friend.double(); }
+  assert.equal(Position.encode(z,0,.0625,0),Position.encode(friend,0,.0625,0));
+  assert.deepEqual(Pilot.chart(z),Pilot.chart(friend));
 });

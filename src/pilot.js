@@ -6,6 +6,12 @@ const Pilot = ((orbit) => {
   const {inverse, generator, blockHash} = orbit;
   const clamp = x => Math.min(1,Math.max(0,x));
 
+  // The coordinate of a selected grid cell is all that a bookmark needs
+  // for a turn. Reconstruction doesn't depend on re-ranking the other cells.
+  function gridOrigin(random) {
+    return [.8*(random()-.5)-15,.8*(random()-.5)-11];
+  }
+
   function chart(z) {
     const [x,y] = z.stream.queue[z.stream.head];
     const [cx,cy] = z.stream.center;
@@ -50,9 +56,9 @@ const Pilot = ((orbit) => {
   // This is a geometric scan of the current view, independent of palette.
   function regions(q,random) {
     const nx=31, ny=23, step=.081, grid=new Float32Array(nx*ny);
-    const ox=.8*(random()-.5)-15, oy=.8*(random()-.5)-11;
+    const [ox,oy]=gridOrigin(random);
     for (let j=0; j<ny; j++) for (let i=0; i<nx; i++) {
-      const d=distance(q,(i+ox)*step,(j+oy)*step,112);
+      const d=distance(q,(i+ox)*step,(j+oy)*step,340);
       grid[i+j*nx]=1/(1+18*d);
     }
     const sites=[];
@@ -71,7 +77,7 @@ const Pilot = ((orbit) => {
       const spread=Math.sqrt(Math.max(0,sum2/25-(sum/25)**2));
       const merit=spread + .02*difference + .10*grid[k] - .012*fine
         - .12*radius + .13*random();
-      sites.push({u,v,merit});
+      sites.push({u,v,merit,cell:k});
     }
     sites.sort((a,b)=>b.merit-a.merit);
     const out=[];
@@ -81,7 +87,7 @@ const Pilot = ((orbit) => {
       if (out.length===22) break;
     }
     // Include the area already approached, even when the scout is sparse.
-    out.push({u:0,v:0});
+    out.push({u:0,v:0,cell:1});
     return out;
   }
 
@@ -97,7 +103,7 @@ const Pilot = ((orbit) => {
   function trace(q,u,v,reach) {
     let {x,y,cx,cy,ax,ay,dc}=shift(q,u,v);
     const path=[];
-    for (let i=0; i<180; i++) {
+    for (let i=0; i<432; i++) {
       const d=x*x+y*y, mag=ax*ax+ay*ay;
       if (mag>=reach*reach || d>4) return mag>6 && i>0 ? path : null;
       if (d<1e-12) return null;
@@ -159,7 +165,7 @@ const Pilot = ((orbit) => {
     const values=new Float32Array(w*h), sectors=new Float32Array(9);
     let sum=0, sum2=0, dark=0, xx=0, yy=0, xy=0, edge=0, bends=0;
     for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
-      const d=distance(q,(i-7)*.247*scale,(j-4)*.247*scale,146)/scale;
+      const d=distance(q,(i-7)*.247*scale,(j-4)*.247*scale,360)/scale;
       const a=1/(1+12*d), k=i+w*j;
       values[k]=a;
       sectors[Math.floor(i/5)+3*Math.floor(j/3)]+=a;
@@ -192,32 +198,77 @@ const Pilot = ((orbit) => {
     return clamp(d/(a.length*60));
   }
 
-  // Choose the best *window* of the approach. Ignore the first four
-  // doublings for arrival purposes: the camera is still lining up with
-  // the target there. Continue straight for three doublings past the peak.
-  function approach(q,memory) {
-    const views=[];
-    let peak=0, arrival=6, signature;
-    for (let d=1; d<=14; d++) views[d]=inspect(q,2**-d);
-    for (let d=6; d<=11; d++) {
-      const current=views[d];
-      let novelty=1;
-      for (const past of memory) novelty=Math.min(novelty,difference(current.signature,past));
-      const score=.25*views[d-1].score+.5*current.score+.25*views[d+1].score+.12*novelty;
-      if (score>peak || !signature) {
-        peak=score; arrival=d; signature=current.signature;
-      }
+  // The target is reached when the common orbit prefix has consumed every
+  // branch up to the selected repelling point. Follow the same derivative
+  // recurrence as Zoom.advance. After d doublings its values are 2^-d
+  // times the values here. An attractive intermediate frame cannot unlock
+  // the camera before it has actually reached the end of the branch.
+  function arrivalTime(p,points) {
+    let {ax,ay,dc}=p, maximum=0;
+    for (let j=0; j<points.length-1; j++) {
+      maximum=Math.max(maximum,ax*ax+ay*ay);
+      const [x,y]=points[j];
+      const nx=2*(x*ax-y*ay)+dc;
+      ay=2*(x*ay+y*ax); ax=nx;
     }
-    const hold=arrival+3;
-    let total=0, low=1, variation=0;
-    for (let i=1; i<=hold; i++) {
-      const {score,signature}=views[i];
+    return maximum===0 ? 0 : Math.max(0,15+Math.floor(.5*Math.log2(maximum)));
+  }
+
+  function preview(view,depth) {
+    const {p,points}=view;
+    const z=Object.assign(Object.create(orbit.Zoom.prototype),p,{depth,skipped:0n});
+    z.stream={queue:points,head:0,center:[p.cx,p.cy],next() {
+      const a=points[this.head];
+      if (this.head+1<points.length) this.head++;
+      return a;
+    }};
+    return z;
+  }
+
+  // Sample the journey and the destination separately. Accelerate the
+  // chart between samples just as the real camera will, so a small feature
+  // twenty or thirty doublings ahead can be evaluated at its own scale.
+  function approach(view,depth,memory) {
+    const z=preview(view,depth);
+    const arrival=arrivalTime(view.p,view.points);
+    const hold=view.stay ? 10 : Math.max(16,arrival+3);
+    let total=0, low=1, variation=0, previous=null, end=0;
+    const samples=14;
+    for (let i=1,d=0; i<=samples; i++) {
+      const at=Math.round(i*hold/samples);
+      while (d<at) { z.double(); d++; }
+      const {score,signature}=inspect(chart(z),1);
       total+=score;
+      if (i>samples-3) end+=score;
       low=Math.min(low,score);
-      if (i>=3) variation+=difference(views[i-2].signature,signature);
+      if (previous) variation+=difference(previous,signature);
+      previous=signature;
     }
-    const merit=.44*total/hold+.19*low+.37*peak+.31*variation/(hold-2);
-    return {merit,hold,signature,arrival};
+    let novelty=1;
+    for (const past of memory) novelty=Math.min(novelty,difference(previous,past));
+    const merit=.36*total/samples+.12*low+.42*end/3+.21*variation/(samples-1)+.14*novelty;
+    return {merit,hold,signature:previous,arrival};
+  }
+
+  function replayTurn(q,seed,depth,code) {
+    let view;
+    if (code===0) {
+      view={p:q,points:[[q.x,q.y]],stay:true};
+    } else {
+      const cell=code&1023;
+      const [ox,oy]=gridOrigin(generator(blockHash(seed,depth)));
+      const u=cell===1 ? 0 : (cell%31+ox)*.081;
+      const v=cell===1 ? 0 : (Math.floor(cell/31)+oy)*.081;
+      const path=trace(q,u,v,4096);
+      view=path && target(q,u,v,path,code&1024 ? 1 : -1);
+      if (!view) throw new Error("Не удалось восстановить поворот");
+      view.cell=cell;
+    }
+    const z=preview(view,depth);
+    view.hold=view.stay ? 10 : Math.max(16,arrivalTime(view.p,view.points)+3);
+    for (let i=0; i<view.hold; i++) z.double();
+    view.signature=inspect(chart(z),1).signature;
+    return view;
   }
 
   // Run a few small previews per animation frame. A candidate is judged by
@@ -225,12 +276,12 @@ const Pilot = ((orbit) => {
   // doesn't win on the merit of a single image.
   function* search(q,seed,depth,memory) {
     const random=generator(blockHash(seed,depth));
-    const straight=approach(q,memory);
+    const straight=approach({p:q,points:[[q.x,q.y]],stay:true},depth,memory);
     const sites=regions(q,random);
     yield;
     let best=null, highest=-Infinity;
-    for (const {u,v} of sites) {
-      const path=trace(q,u,v,1200+random()*7000);
+    for (const {u,v,cell} of sites) {
+      const path=trace(q,u,v,4096);
       if (!path) continue;
       const sign=random()<.65 ? -1 : 1;
       const view=target(q,u,v,path,sign) || target(q,u,v,path,-sign);
@@ -238,9 +289,9 @@ const Pilot = ((orbit) => {
       const {p}=view;
       const radius=Math.hypot(view.u,view.v);
       if (radius>1.02 || (q.repeating && radius<.06)) continue;
-      const preview=approach(p,memory);
-      const merit=preview.merit-.11*radius*radius+.024*random();
-      if (merit>highest) { highest=merit; best={...view,...preview}; }
+      const rating=approach(view,depth,memory);
+      const merit=rating.merit-.11*radius*radius+.024*random();
+      if (merit>highest) { highest=merit; best={...view,...rating,cell}; }
       yield;
     }
     // An already interesting forward view wins close calls. Re-evaluate
@@ -268,24 +319,44 @@ const Pilot = ((orbit) => {
     return chart(copy);
   }
 
+  function initialTarget(z,route) {
+    const q=chart(z), origin=z.stream.origin;
+    const m=route.landmark;
+    if (m?.expansion) {
+      // Centre the actual rotating landmark, not a neighbouring filament.
+      const direct=target(q,0,0,origin.slice(1,route.prefix),-1);
+      if (direct) return direct;
+    }
+    // Keep an island fly-by close to its selected boundary. Elsewhere use
+    // the local derivative to resolve a target inside the starting region.
+    const magnification=m?.size ? 64/m.size : 8192;
+    let ax=1,ay=0;
+    for (let j=1; j<=150; j++) {
+      const [x,y]=origin[j];
+      [ax,ay]=[2*(x*ax-y*ay)+1,2*(x*ay+y*ax)];
+      if (Math.hypot(ax,ay)<magnification && j<150) continue;
+      const path=origin.slice(1,j+1);
+      const view=target(q,0,0,path,-1) || target(q,0,0,path,1);
+      if (view) return view;
+    }
+  }
+
   class Camera extends orbit.Zoom {
     constructor(route,tail=512) {
       super(route,tail);
       // Start with a finite preperiodic reference as well. This makes every
       // frame self contained, even if it is shared before the first turn.
-      const path=this.stream.origin.slice(1,151);
-      const start=target(chart(this),0,0,path,1);
+      const start=initialTarget(this,route);
       if (!start) throw new Error("Не удалось построить начальную орбиту");
+      this.nextTurn=BigInt(Math.max(18,arrivalTime(start.p,start.points)+3));
       this.stream.steer([start.p.cx,start.p.cy],start.points,start.sign,this.skipped);
       this.initial=this.stream.center.slice();
       this.seed=route.seed;
       this.memory=[];
-      const size=route.landmark?.size;
-      const first=size ? Math.max(12,Math.ceil(-Math.log2(size))+3) : 13;
-      this.nextTurn=BigInt(first);
       this.pan=null;
       this.plan=null;
       this.choice=null;
+      this.tour={turns:[],jumps:[]};
     }
 
     // Both ends have zero camera velocity in the parameter plane. Expressing
@@ -331,7 +402,23 @@ const Pilot = ((orbit) => {
     double() {
       super.double();
       if (this.depth<this.nextTurn) return;
-      this.scout(Infinity);
+      if (this.stream.landing.remaining>0) {
+        this.plan=this.choice=null;
+        this.nextTurn=this.depth+3n;
+        return;
+      }
+      if (this.replay) {
+        const code=this.replay.pop();
+        if (code===undefined) throw new Error("В ссылке пропущен поворот");
+        this.choice=replayTurn(chart(this),this.seed,this.depth,code);
+      } else {
+        this.scout(Infinity);
+      }
+      if (this.tour) {
+        const v=this.choice;
+        this.tour.turns.push(v.stay ? 0 : v.cell+(v.sign>0 ? 1024 : 0));
+        if (this.tour.turns.length>180) this.tour=null;
+      }
       if (!this.choice.stay) this.turn(this.choice);
       this.memory.push(this.choice.signature);
       if (this.memory.length>5) this.memory.shift();
@@ -342,6 +429,15 @@ const Pilot = ((orbit) => {
     // A deliberate seek follows the current reference without surveying
     // the hundreds of thousands of invisible frames. Survey the arrival.
     jump(count,last) {
+      if (this.tour) {
+        const log=this.tour;
+        log.from ??= this.depth;
+        if (last) {
+          log.jumps.push({at:log.from,amount:this.depth+BigInt(count)-log.from});
+          delete log.from;
+          if (log.jumps.length>40) this.tour=null;
+        }
+      }
       this.choice=this.plan=null;
       const arrival=last ? Math.min(count,7) : 0;
       for (let i=0; i<count-arrival; i++) super.double();
@@ -351,6 +447,6 @@ const Pilot = ((orbit) => {
     }
   }
 
-  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect};
+  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime};
 })(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;

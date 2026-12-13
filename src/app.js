@@ -28,9 +28,9 @@ function label() {
 
 function paint(highQuality = !playing) {
   if (!zoom || !renderer || lost) return;
-  const [res, samples] = highQuality ? [1, 4] : quality.setting;
-  const w = Math.max(1, Math.round(screenWidth * res));
-  const h = Math.max(1, Math.round(screenHeight * res));
+  const samples = highQuality ? 4 : quality.samples;
+  const w = Math.max(1, Math.round(screenWidth));
+  const h = Math.max(1, Math.round(screenHeight));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   renderer.draw(zoom, motion.fraction, theme, samples);
@@ -262,7 +262,7 @@ document.onvisibilitychange = syncAnimation;
 document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
-  const i=text.indexOf(Position.prefix);
+  const i=text.search(/#(?:2|v1\.)/);
   if (i>=0 && renderer) sharedView(text.slice(i));
 };
 window.onhashchange = () => {

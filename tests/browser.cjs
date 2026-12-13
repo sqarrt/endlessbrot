@@ -48,6 +48,19 @@ async function run() {
     assert.ok(response.ok());
     await source.waitForFunction(()=>typeof zoom!=="undefined" && playing && zoom && motion.fraction>0);
     await source.keyboard.press("Space");
+    const sizing=await source.evaluate(()=>{
+      const changes=[];
+      for (let i=0; i<80; i++) {
+        quality.observe(true,false,i*100);
+        if (i===0 || i===5 || i===79) {
+          paint(false);
+          changes.push([canvas.width,canvas.height,quality.samples]);
+        }
+      }
+      return changes;
+    });
+    for (const [w,h] of sizing) assert.deepEqual([w,h],[896,504]);
+    assert.equal(sizing.at(-1)[2],1);
     assert.equal(await source.locator("select").count(),0);
     assert.equal(await source.locator("#random").textContent().then(s=>s.trim()),"Начать заново");
     await source.keyboard.press("ArrowUp");
@@ -69,8 +82,8 @@ async function run() {
       assert.ok(a.bright>500);
       await source.locator("#share").click();
       const link=await source.evaluate(()=>window.copied);
-      assert.ok(link.startsWith(url+"#v1."));
-      assert.ok(link.length<800);
+      assert.ok(link.startsWith(url+"#2"));
+      assert.ok(link.length<80);
       await friend.goto("about:blank");
       await friend.goto(link);
       const b=await pixels(friend);
