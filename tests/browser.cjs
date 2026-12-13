@@ -1,0 +1,103 @@
+"use strict";
+// Optional end-to-end test. Run with Playwright and a local Chrome install.
+const {chromium}=require("playwright");
+const {createServer}=require("node:http");
+const {readFileSync}=require("node:fs");
+const assert=require("node:assert/strict");
+
+async function pixels(page) {
+  return page.evaluate(()=>{
+    paint(true);
+    const gl=renderer.gl, data=new Uint8Array(canvas.width*canvas.height*4);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    let hash=0, bright=0;
+    for (let i=0; i<data.length; i++) {
+      hash=Math.imul(hash^data[i],16777619);
+      if (i%4!==3 && data[i]>90) bright++;
+    }
+    return {hash,bright,error:gl.getError(),playing,depth:String(zoom.depth),
+      fraction:motion.fraction,speed:motion.rate,theme};
+  });
+}
+
+async function run() {
+  let url=process.argv[2], server;
+  if (!url) {
+    const site=readFileSync("docs/index.html");
+    server=createServer((req,res)=>{
+      res.setHeader("Content-Type","text/html; charset=utf-8");
+      res.end(site);
+    });
+    await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+    url="http://127.0.0.1:"+server.address().port+"/endlessbrot/";
+  }
+  const browser=await chromium.launch({channel:process.env.BROWSER || "chrome",
+    headless:true,args:["--enable-gpu"]});
+  try {
+    const ctx=await browser.newContext({viewport:{width:896,height:504}});
+    const errors=[];
+    ctx.on("weberror",e=>errors.push(String(e.error())));
+    // Capture the exact clipboard payload without changing the user's clipboard.
+    await ctx.addInitScript(()=>{
+      Object.defineProperty(navigator,"clipboard",{value:{
+        async writeText(s) { window.copied=s; }
+      }});
+    });
+    const source=await ctx.newPage();
+    const response=await source.goto(url);
+    assert.ok(response.ok());
+    await source.waitForFunction(()=>typeof zoom!=="undefined" && playing && zoom && motion.fraction>0);
+    await source.keyboard.press("Space");
+    assert.equal(await source.locator("select").count(),0);
+    assert.equal(await source.locator("#random").textContent().then(s=>s.trim()),"Начать заново");
+    await source.keyboard.press("ArrowUp");
+    await source.keyboard.press("c");
+    await source.evaluate(()=>{
+      zoom=new Pilot.Camera(Director.pick(41));
+      for (let i=0;i<42;i++) zoom.double();
+      motion.fraction=.362;
+      paint();
+    });
+    const friend=await ctx.newPage();
+    for (const skip of [false,true]) {
+      if (skip) {
+        await source.keyboard.press("Shift+ArrowRight");
+        await source.waitForFunction(()=>jumping===0 && zoom.depth===1000042n);
+      }
+      const a=await pixels(source);
+      assert.equal(a.error,0);
+      assert.ok(a.bright>500);
+      await source.locator("#share").click();
+      const link=await source.evaluate(()=>window.copied);
+      assert.ok(link.startsWith(url+"#v1."));
+      assert.ok(link.length<800);
+      await friend.goto("about:blank");
+      await friend.goto(link);
+      const b=await pixels(friend);
+      assert.deepEqual(b,a);
+      assert.equal(b.playing,false);
+      assert.equal(await friend.locator("#error").textContent(),"");
+      console.log("Matching paused GPU frames",a.depth,"URL characters",link.length,"hash",b.hash);
+      await friend.keyboard.press("Space");
+      await friend.waitForFunction(()=>playing && motion.fraction>.38);
+      await friend.keyboard.press("Space");
+      await friend.locator("#random").click();
+      assert.deepEqual(await friend.evaluate(()=>[location.hash,playing,String(zoom.depth)]),["",true,"0"]);
+    }
+    for (const width of [320,360,394,470,610,770,1280]) {
+      await source.setViewportSize({width,height:640});
+      assert.ok(await source.evaluate(()=>{
+        const r=document.querySelector("nav").getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
+      }),"controls fit at "+width);
+    }
+    await friend.goto(url+"#v1.broken");
+    await friend.waitForFunction(()=>playing && !!renderer);
+    assert.ok(await friend.locator("#notice").textContent());
+    assert.deepEqual(errors,[]);
+  } finally {
+    await browser.close();
+    if (server) server.close();
+  }
+}
+run().catch(e=>{ console.error(e);process.exit(1); });

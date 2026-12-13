@@ -1,0 +1,2079 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:">
+<title>Мандельброт ∞</title>
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #020408;
+  color: #f2f7ff;
+  overflow: hidden;
+  font: 14px/1.3 "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  --accent: #94f5dc;
+  --spectrum: #1265ad, #74ebf0, #ffc665, #be3923;
+}
+canvas { width: 100vw; height: 100vh; display: block; touch-action: manipulation }
+body[data-theme="1"] { --accent: #f8bce6; --spectrum: #6124ba, #dc7ee7, #ffab6d, #c82c69 }
+body[data-theme="2"] { --accent: #c8effc; --spectrum: #0e475a, #71b1ca, #fffbf6 }
+header, nav {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  transition: opacity .32s ease, transform .32s ease;
+}
+header {
+  inset: 0 0 auto;
+  justify-content: space-between;
+  padding: clamp(18px, 2.4vw, 36px);
+  text-shadow: 0 1px 5px #000b;
+  pointer-events: none;
+  background: linear-gradient(#0006, transparent);
+}
+.brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
+.brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
+#scale {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: .025em;
+  font-variant-numeric: tabular-nums;
+}
+#exponent { font-size: .73em; vertical-align: .48em; color: var(--accent) }
+nav {
+  left: 50%;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  justify-content: center;
+  gap: 4px;
+  padding: 9px;
+  border-radius: 22px;
+  border: 1px solid #dfeeff32;
+  box-shadow: 0 8px 36px #0005, inset 0 1px #ffffff08;
+  background: #080f1cdb;
+  backdrop-filter: blur(20px);
+  white-space: nowrap;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .15s, transform .15s;
+}
+button:enabled:hover { background: #ffffff19 }
+button:enabled:active { transform: scale(.93) }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+button:disabled { opacity: .3; cursor: default }
+svg { width: 20px; height: 20px; display: block }
+svg:not([fill]) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#play { color: #09141b; background: var(--accent); border-radius: 14px }
+#play:hover { filter: brightness(1.09) }
+#random, #share { gap: 9px; width: auto; padding: 0 12px }
+#random svg, #share svg { width: 19px }
+.speed { display: flex; align-items: center; gap: 2px; margin: 0 4px }
+.speed::before, .speed::after { content: ""; height: 21px; width: 1px; background: #f0f8ff30 }
+#speed { min-width: 98px; text-align: center; font-variant-numeric: tabular-nums }
+.swatch { width: 20px; height: 20px; background: linear-gradient(130deg,var(--spectrum)); border-radius: 50%; box-shadow: inset 0 0 0 1px #fff3 }
+.paused .pause, body:not(.paused) .start, :fullscreen .open, :not(:fullscreen) > body .close { display: none }
+body.idle { cursor: none }
+body.idle nav, body.idle header { opacity: 0; pointer-events: none }
+body.idle nav { transform: translate(-50%, 8px) }
+#error { position: fixed; inset: 45% 12px auto; text-align: center; white-space: pre-wrap; pointer-events: none }
+#notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(26px, env(safe-area-inset-bottom)) + 75px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  background: #080f1cea;
+  border: 1px solid #dfeeff32;
+  border-radius: 14px;
+  padding: 10px 16px;
+  color: var(--accent);
+  pointer-events: none;
+}
+#notice:empty, [hidden] { display: none }
+@media (max-width: 760px) {
+  #random span, #share span { display: none }
+  #random, #share { width: 40px; padding: 0 }
+  nav { gap: 0; padding: 6px; border-radius: 18px }
+  .speed { margin: 0; gap: 0 }
+  #speed { min-width: 84px; font-size: 13px }
+  .brand { font-size: 14px; gap: 8px }
+}
+@media (max-width: 466px) {
+  #photo { display: none }
+  button, #random, #share { width: 36px }
+  header { padding: 14px }
+  #scale { font-size: 13px }
+}
+@media (max-width: 392px) {
+  #skip { display: none }
+}
+@media (max-width: 354px) {
+  button, #random, #share { width: 34px }
+  #full { display: none }
+  nav { padding: 4px }
+  .brand svg { display: none }
+}
+@media (max-height: 430px) {
+  nav { bottom: 10px }
+  header { padding: 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  header, nav, button { transition: none }
+}
+
+</style>
+</head>
+<body>
+<canvas aria-label="Автоматическое приближение к границе множества Мандельброта"></canvas>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
+    Мандельброт
+  </div>
+  <div id="scale" aria-label="Масштаб"><span id="mantissa"></span><sup id="exponent"></sup></div>
+</header>
+<nav aria-label="Управление приближением">
+  <button id="play" aria-label="Пауза" title="Пауза (пробел)" aria-keyshortcuts="Space">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+      <path class="start" d="M6 3.9a.8.8 0 0 1 1.2-.7l13 8.2a.8.8 0 0 1 0 1.3l-13 8.1A.8.8 0 0 1 6 20z"/>
+    </svg>
+  </button>
+  <button id="random" aria-label="Начать заново" title="Начать заново (R)" aria-keyshortcuts="R">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10a8.6 8.6 0 1 1 1.8 7.6M3.5 4v6h6"/></svg>
+    <span>Начать заново</span>
+  </button>
+  <button id="skip" title="Вперёд на 4 096 удвоений (→) или на миллион (Shift + →)" aria-label="Пропустить 4096 удвоений" aria-keyshortcuts="ArrowRight Shift+ArrowRight">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>
+  </button>
+  <div class="speed">
+    <button id="slower" title="Медленнее (↓)" aria-label="Медленнее" aria-keyshortcuts="ArrowDown">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <output id="speed" aria-live="polite"></output>
+    <button id="faster" title="Быстрее (↑)" aria-label="Быстрее" aria-keyshortcuts="ArrowUp">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg>
+    </button>
+  </div>
+  <button id="palette" title="Сменить палитру (C)" aria-label="Сменить палитру" aria-keyshortcuts="C">
+    <span class="swatch"></span>
+  </button>
+  <button id="photo" title="Сохранить кадр PNG (S)" aria-label="Сохранить кадр" aria-keyshortcuts="S">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l2.4-3h7.2L18 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 3 7Z"/><circle cx="12" cy="13" r="4"/></svg>
+  </button>
+  <button id="share" title="Скопировать ссылку на этот кадр" aria-label="Поделиться">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10.6 8-4.1M8 13.4l8 4.1"/><circle cx="5.5" cy="12" r="2.7"/><circle cx="18.5" cy="5.2" r="2.7"/><circle cx="18.5" cy="18.8" r="2.7"/></svg>
+    <span>Поделиться</span>
+  </button>
+  <button id="full" title="На весь экран (F)" aria-label="На весь экран" aria-keyshortcuts="F">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path class="open" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+      <path class="close" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
+    </svg>
+  </button>
+</nav>
+<div role="status" id="notice"></div>
+<div role="alert" id="error"></div>
+<script>
+// A target is a fixed infinite itinerary. Only a short segment of its orbit
+// has to be decoded to draw a given frame.
+const MandelOrbit = (() => {
+  "use strict";
+
+  function mix(x) {
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+
+  function generator(seed) {
+    let counter = seed >>> 0;
+    return () => mix(counter = (counter + 0x9e3779b9) >>> 0) / 4294967296;
+  }
+
+  function blockHash(seed, index) {
+    // Hash all limbs, including those above 2^32, of the block number.
+    let hash = seed ^ 0x3c6ef372;
+    do {
+      hash = mix(hash ^ Number(index & 0xffffffffn));
+      index >>= 32n;
+    } while (index);
+    return hash;
+  }
+
+  function wordAt(route, index) {
+    if (route.plan) return route.plan.at(index);
+    return route.words[blockHash(route.seed, index) % route.words.length];
+  }
+
+  // Select an escaping parameter close to a filament with a sufficiently
+  // expanding prefix. It is an initial guess only, not the zoom destination.
+  function candidate(random) {
+    const cx = random() * 2.28 - 1.8;
+    const cy = (0.008 + random() * 1.108) * (random() < 0.5 ? -1 : 1);
+    let x = 0, y = 0, dx = 0, dy = 0, guess;
+    for (let i = 1; i <= 105; i++) {
+      const tx = 2 * (x * dx - y * dy) + 1;
+      dy = 2 * (x * dy + y * dx);
+      dx = tx;
+      const nx = x * x - y * y + cx;
+      y = 2 * x * y + cy;
+      x = nx;
+      const norm = x * x + y * y;
+      if (norm > 4) return guess && i >= guess.prefix + 7 ? guess : null;
+      if (!guess) {
+        if (norm < 0.0009 || i > 57) return null;
+        const deriv = dx * dx + dy * dy;
+        if (deriv > 4096 ** 2 && norm > 0.29 && norm < 2.65) {
+          guess = { cx, cy, prefix: i, rx: x, ry: y, radius: 0.12,
+                    tolerance: 0.48 / Math.sqrt(deriv), words: [] };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Two square roots. Pick the one with positive dot product with (ax, ay).
+  // This encodes a continuous inverse branch even across the negative real axis.
+  function inverse(x, y, ax, ay) {
+    const h = Math.sqrt(x * x + y * y);
+    const a = Math.sqrt(0.5 * (h + Math.abs(x)));
+    const b = y / (2 * a);
+    let u = x >= 0 ? a : b, v = x >= 0 ? b : a;
+    if (u * ax + v * ay < 0) { u = -u; v = -v; }
+    return [u, v];
+  }
+
+  // Construct a contracting return map on the disk around R. Propagate an
+  // enclosure for every square root, including uncertainty in the parameter.
+  function makeWord(route, random, guide = null) {
+    const {cx, cy, rx, ry, radius, tolerance} = route;
+    let x = rx, y = ry, r = radius, contraction = 1;
+    const points = [];
+    for (let i = 0; i < (guide ? guide.steps : 50); i++) {
+      const u = x - cx, v = y - cy;
+      const d = Math.sqrt(u * u + v * v);
+      const inside = d - r - tolerance;
+      if (inside < (guide ? .0001 : .0064)) return null;
+      const low = Math.sqrt(inside);
+      r = (r + tolerance) / (Math.sqrt(d) + low);
+      contraction /= 2 * low;
+      const direction = guide && guide.pull(i);
+      if (direction) {
+        [x, y] = inverse(u, v, direction[0], direction[1]);
+      } else {
+        [x, y] = inverse(u, v, cx, cy);
+        // Favour branches near the intricate part of the Julia set.
+        if (random() < 0.36) { x = -x; y = -y; }
+      }
+      points.push([x, y]);
+      if (i >= (guide ? guide.minimum : 16) && contraction < 0.00012 &&
+          Math.hypot(x - rx, y - ry) + r < radius * 0.9) {
+        return {points: points.reverse(), bits: -Math.log2(contraction)};
+      }
+    }
+    return null;
+  }
+
+  function wordsFrom(route, index, bits) {
+    const result = [];
+    while (bits > 0) {
+      const word = wordAt(route, index++);
+      result.push(word);
+      bits -= word.bits;
+    }
+    return result;
+  }
+
+  // Work backwards, so that the effect of the unknown tail shrinks rather
+  // than the rounding error growing as in forward iteration of z^2 + c.
+  function backward(route, cx, cy, index, output) {
+    // When emitting a whole block, even its last point needs a full guard
+    // interval of future branches. For Newton, only the first point is used.
+    const words = wordsFrom(route, index, 80 + (output ? wordAt(route, index).bits : 0));
+    let x = route.rx, y = route.ry, dx = 0, dy = 0;
+    for (let k = words.length - 1; k >= 0; k--) {
+      const path = words[k].points;
+      for (let j = path.length - 1; j >= 0; j--) {
+        [x, y] = inverse(x - cx, y - cy, path[j][0], path[j][1]);
+        if (output) {
+          if (k === 0) output[j] = [x, y];
+        } else {
+          const factor = 0.5 / (x * x + y * y);
+          const ndx = ((dx - 1) * x + dy * y) * factor;
+          dy = (dy * x - (dx - 1) * y) * factor;
+          dx = ndx;
+        }
+      }
+    }
+    return [x, y, dx, dy];
+  }
+
+  // Match the critical orbit of the sought parameter to its prescribed tail.
+  function solve(route) {
+    let cx = route.cx, cy = route.cy;
+    for (let pass = 0; pass < 12; pass++) {
+      let x = 0, y = 0, dx = 0, dy = 0;
+      for (let n = 0; n < route.prefix; n++) {
+        const tx = 2 * (x * dx - y * dy) + 1;
+        dy = 2 * (x * dy + y * dx);
+        dx = tx;
+        const nx = x * x - y * y + cx;
+        y = 2 * x * y + cy;
+        x = nx;
+      }
+      const [wx, wy, ux, uy] = backward(route, cx, cy, 0n);
+      dx -= ux; dy -= uy;
+      x -= wx; y -= wy;
+      const d = dx * dx + dy * dy;
+      cx -= (x * dx + y * dy) / d;
+      cy -= (y * dx - x * dy) / d;
+      if (!(Math.hypot(cx - route.cx, cy - route.cy) < route.tolerance)) return null;
+      if (x * x + y * y < (route.landmark ? 1e-18 + d * 1e-29 : 1e-18) &&
+          d > (route.landmark ? 16 : 1e5)) return [cx, cy];
+    }
+    return null;
+  }
+
+  function choose(seed) {
+    const random = generator(seed);
+    for (let i = 0; i < 200000; i++) {
+      const route = candidate(random);
+      if (!route) continue;
+      route.seed = seed >>> 0;
+      for (let j = 0; j < 1400 && route.words.length < 24; j++) {
+        const word = makeWord(route, random);
+        if (word) route.words.push(word);
+        if (j === 160 && route.words.length === 0) break;
+      }
+      if (route.words.length < 10) continue;
+      const center = solve(route);
+      if (center) return {...route, center};
+    }
+    throw new Error("Не удалось выбрать границу");
+  }
+
+  // Fixed-point arithmetic for the critical prefix, or for reconstructing
+  // either coordinate to any requested precision without a decimal string.
+  function fixed(bits) {
+    const shift = BigInt(bits);
+    const one = 1n << shift;
+    const guard = shift - 60n;
+    const from = n => BigInt(Math.round(n * 2 ** 60)) << guard;
+    const to = n => Number(n >> guard) / 2 ** 60;
+    const mul = (a, b) => (a * b) >> shift;
+    const div = (a, b) => (a << shift) / b;
+    function sqrt(n) {
+      // Square roots here are bounded away from 0 by makeWord().
+      let a = from(Math.sqrt(to(n)));
+      for (let i = 48; i < bits + 3; i *= 2) a = (a + div(n, a)) >> 1n;
+      return a;
+    }
+    return {shift, one, from, to, mul, div, sqrt};
+  }
+
+  function preciseTail(route, fp, cx, cy) {
+    const {one, mul, div, sqrt, to} = fp;
+    const words = wordsFrom(route, 0n, Number(fp.shift) + 12);
+    let x = fp.from(route.rx), y = fp.from(route.ry), dx = 0n, dy = 0n;
+    for (let k = words.length - 1; k >= 0; k--) {
+      const path = words[k].points;
+      for (let j = path.length - 1; j >= 0; j--) {
+        const u = x - cx, v = y - cy;
+        const norm = sqrt(mul(u, u) + mul(v, v));
+        const a = sqrt((norm + (u < 0n ? -u : u)) >> 1n);
+        const b = div(v, 2n * a);
+        x = u >= 0n ? a : b;
+        y = u >= 0n ? b : a;
+        if (to(x) * path[j][0] + to(y) * path[j][1] < 0) { x = -x; y = -y; }
+        const tx = div(mul(dx - one, x) + mul(dy, y), 2n * norm);
+        dy = div(mul(dy, x) - mul(dx - one, y), 2n * norm);
+        dx = tx;
+      }
+    }
+    return [x, y, dx, dy];
+  }
+
+  function forward(fp, cx, cy, length, output) {
+    const {one, mul, to} = fp;
+    let x = 0n, y = 0n, dx = 0n, dy = 0n;
+    for (let i = 0; i < length; i++) {
+      if (output) output.push([to(x), to(y)]);
+      const tx = 2n * (mul(x, dx) - mul(y, dy)) + one;
+      dy = 2n * (mul(x, dy) + mul(y, dx));
+      dx = tx;
+      const nx = mul(x, x) - mul(y, y) + cx;
+      y = 2n * mul(x, y) + cy;
+      x = nx;
+    }
+    return [x, y, dx, dy];
+  }
+
+  // Each Newton pass roughly doubles the correct bits of the parameter.
+  // Extra guard bits cover growth of the prefix and fixed-point roundoff.
+  function refine(route, bits = 112) {
+    const want = Math.max(96, bits + 64);
+    let fp = fixed(96);
+    let cx = fp.from(route.center[0]), cy = fp.from(route.center[1]);
+    let remaining = 6;
+    for (let prec = 96; ; prec = Math.min(want, 2 * prec - 48)) {
+      const extra = BigInt(prec) - fp.shift;
+      cx <<= extra; cy <<= extra;
+      fp = fixed(prec);
+      const {mul, div} = fp;
+      const [x, y, dx, dy] = forward(fp, cx, cy, route.prefix);
+      const [wx, wy, ux, uy] = preciseTail(route, fp, cx, cy);
+      const a = dx - ux, b = dy - uy;
+      const den = mul(a, a) + mul(b, b);
+      const sx = div(mul(x - wx, a) + mul(y - wy, b), den);
+      const sy = div(mul(y - wy, a) - mul(x - wx, b), den);
+      cx -= sx; cy -= sy;
+      if (prec >= want && (sx < 0n ? -sx : sx) + (sy < 0n ? -sy : sy) < (1n << 48n)) break;
+      if (prec >= want && --remaining === 0) throw new Error("Цель не сошлась");
+    }
+    const prefix = [];
+    forward(fp, cx, cy, route.prefix, prefix);
+    return {x: cx, y: cy, bits: fp.shift, prefix, center: [fp.to(cx), fp.to(cy)]};
+  }
+
+  // Keep the start of the orbit (for rebasing) and a moving window. There is
+  // no array indexed by the total number of iterations or zoom exponent.
+  class Stream {
+    constructor(route, tail) {
+      this.route = route;
+      const solution = refine(route);
+      this.center = solution.center;
+      this.queue = solution.prefix;
+      this.head = 0;
+      this.block = 0n;
+      this.tail = tail;
+      this.fill();
+      this.origin = this.queue.slice(0, tail + 1);
+    }
+
+    fill() {
+      if (this.landing) {
+        const end = this.landing.point;
+        const length = this.head + this.tail + 1;
+        while (this.queue.length < length) this.queue.push(end);
+        return;
+      }
+      const [x, y] = this.center;
+      while (this.queue.length <= this.tail + this.head) {
+        const segment = [];
+        backward(this.route, x, y, this.block++, segment);
+        this.queue.push(...segment);
+      }
+    }
+
+    // Replace the reference *inside the same local chart*. The second row
+    // still starts with the critical orbit at 0, even on a very deep turn.
+    steer(center, points, sign, skipped) {
+      const [cx,cy] = center;
+      const n = skipped > BigInt(this.tail) ? this.tail + 1 : Number(skipped);
+      if (n <= this.tail) {
+        let [x,y] = points[0];
+        for (let j=n-1; j>0; j--) {
+          [x,y] = inverse(x-cx, y-cy, ...this.origin[j]);
+          this.origin[j] = [x,y];
+        }
+      }
+      this.center = center;
+      this.landing = {point:points[points.length-1], sign, remaining:points.length-1};
+      this.queue = points;
+      this.head = 0;
+      this.fill();
+      for (let j=n; j<=this.tail; j++) this.origin[j] = this.queue[j-n];
+      this.revision = (this.revision || 0) + 1;
+    }
+
+    next() {
+      if (this.landing && this.landing.remaining) this.landing.remaining--;
+      const pair = this.queue[this.head++];
+      if (this.head >= 512) {
+        this.queue = this.queue.slice(this.head);
+        this.head = 0;
+      }
+      if (this.head === this.queue.length) this.fill();
+      return pair;
+    }
+
+    rows(array) {
+      this.fill();
+      for (let i = 0, j = 0; i <= this.tail; i++, j += 2) {
+        const [x, y] = this.queue[this.head + i];
+        const [a, b] = this.origin[i];
+        array[j] = x; array[j + 1] = y;
+        const k = j + (this.tail + 1) * 2;
+        array[k] = a; array[k + 1] = b;
+      }
+    }
+  }
+
+  // The pixel is C + u*2^-depth. Expand its orbit difference as
+  // A*u + B*u^2 + T*u^3 and advance only while the whole view is very small.
+  // Each doubling rescales these coefficients instead of computing 2^depth.
+  class Zoom {
+    constructor(route, tail = 512) {
+      this.stream = new Stream(route, tail);
+      this.depth = 0n;
+      this.skipped = 0n;
+      this.dc = 1;
+      this.ax = this.ay = this.bx = this.by = this.tx = this.ty = 0;
+      this.advance();
+    }
+
+    advance() {
+      let {ax, ay, bx, by, tx, ty} = this;
+      while (ax * ax + ay * ay < 2 ** -28) {
+        const [x, y] = this.stream.next();
+        const nt = 2 * (x * tx - y * ty + ax * bx - ay * by);
+        ty = 2 * (x * ty + y * tx + ax * by + ay * bx);
+        tx = nt;
+        const nb = 2 * (x * bx - y * by) + ax * ax - ay * ay;
+        by = 2 * (x * by + y * bx + ax * ay);
+        bx = nb;
+        const na = 2 * (x * ax - y * ay) + this.dc;
+        ay = 2 * (x * ay + y * ax);
+        ax = na;
+        this.skipped++;
+      }
+      this.ax = ax; this.ay = ay;
+      this.bx = bx; this.by = by;
+      this.tx = tx; this.ty = ty;
+    }
+
+    double() {
+      this.depth++;
+      this.ax *= 0.5; this.ay *= 0.5;
+      this.bx *= 0.25; this.by *= 0.25;
+      this.tx *= 0.125; this.ty *= 0.125;
+      // Only the additive +dc term of the *remaining* recurrence is tiny.
+      // The accumulated displacement A, B, T is always in local units.
+      if (this.dc) this.dc = this.depth > 96n ? 0 : this.dc * 0.5;
+      this.advance();
+    }
+  }
+
+  return {choose, wordAt, wordsFrom, backward, refine, Zoom,
+          generator, blockHash, candidate, makeWord, solve, inverse, Stream};
+})();
+if (typeof module !== "undefined") module.exports = MandelOrbit;
+
+</script>
+<script>
+// Analytic targets for the first part of the flight. The chosen point is
+// subsequently matched to an infinite expanding orbit, not to an interior.
+const Landmarks = ((orbit) => {
+  "use strict";
+  const TAU = Math.PI * 2;
+
+  // Solve z_p(c)=0 for a nucleus or z_q(c)+z_{q-1}(c)=0 for a point
+  // landing on a repelling fixed point. Track both parameter and orbit
+  // derivatives. Stop early if Newton wanders off the sampled region.
+  function root(cx, cy, n, spiral) {
+    for (let step = 0; step < 22; step++) {
+      let x = 0, y = 0, dx = 0, dy = 0, lx = 1, ly = 0;
+      let px, py, vx, vy;
+      for (let j = 0; j < n; j++) {
+        if (x*x + y*y > 64) return;
+        if (j) {
+          const t = 2 * (x*lx - y*ly);
+          ly = 2 * (x*ly + y*lx);
+          lx = t;
+        }
+        px = x; py = y; vx = dx; vy = dy;
+        dx = 2 * (px*vx - py*vy) + 1;
+        dy = 2 * (px*vy + py*vx);
+        x = px*px - py*py + cx;
+        y = 2 * px*py + cy;
+      }
+      const u = spiral ? x + px : x, v = spiral ? y + py : y;
+      const a = spiral ? dx + vx : dx, b = spiral ? dy + vy : dy;
+      const den = a*a + b*b;
+      if (!(den > 1e-14)) return;
+      const shiftX = (a*u + b*v)/den, shiftY = (a*v - b*u)/den;
+      if (shiftX*shiftX + shiftY*shiftY > .09) return;
+      if (u*u + v*v < 1e-20 && shiftX*shiftX + shiftY*shiftY < 1e-28) {
+        return {cx, cy, x, y, dx, dy, lx, ly};
+      }
+      cx -= shiftX;
+      cy -= shiftY;
+    }
+  }
+
+  function spiralTarget(guess, random, kind) {
+    const n = Math.min(guess.prefix, 7 + Math.floor(random() * (kind === "spiral" ? 48 : 25)));
+    const result = root(guess.cx, guess.cy, n, true);
+    if (!result) return;
+    const {cx, cy, x, y, dx, dy} = result;
+    const expansion = 2 * Math.hypot(x, y);
+    const derivative = Math.hypot(dx, dy);
+    if (expansion < (kind === "spiral" ? 1.035 : 1.105) || expansion > 1.83 || derivative < 25 ||
+        derivative > 1e7 || Math.abs(cy) < .02) return;
+    // At a fixed point the local map multiplies by 2z. Its argument tells
+    // how much the pattern turns, its modulus how fast it grows.
+    const turns = Math.abs(Math.atan2(y, x)) / TAU;
+    let arms = 2, gap = Infinity;
+    for (let k = 2; k <= 10; k++) {
+      const e = Math.abs(k * turns - Math.round(k * turns));
+      if (e < gap) { gap = e; arms = k; }
+    }
+    const twist = TAU * gap / (arms * Math.log2(expansion));
+    if (kind === "crown" && (arms < 3 || twist > .12)) return;
+    if (kind === "spiral" && (twist < .80 || expansion > 1.20 || turns < .13)) return;
+    const radius = Math.min(.09, .3 * (expansion - 1));
+    return {
+      cx, cy, prefix:n, rx:x, ry:y, radius,
+      tolerance:1.55 * radius / derivative, words:[],
+      landmark:{kind, arms, twist, expansion}
+    };
+  }
+
+  function islandTarget(guess, random) {
+    const period = 5 + Math.floor(random() * 18);
+    const result = root(guess.cx, guess.cy, period, false);
+    if (!result) return;
+    const {cx, cy, dx, dy, lx, ly} = result;
+    // First return z -> L*z^2 + D*(c-c0) near a nucleus. The complex
+    // inverse of L*D estimates both the scale and the orientation of a copy.
+    const a = dx*lx - dy*ly, b = dx*ly + dy*lx;
+    const size = 1 / Math.hypot(a, b);
+    if (!(size < .024 && size > 1e-6) || Math.hypot(lx, ly) < 6) return;
+    const sx = a*size*size, sy = -b*size*size;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const u = random() * 1.85 - 1.45, v = random() * 2.15 - 1.075;
+      const px = cx + sx*u - sy*v, py = cy + sx*v + sy*u;
+      let x = 0, y = 0, ox = 0, oy = 0;
+      let near = null;
+      for (let j = 1; j <= 180; j++) {
+        const tx = x*x - y*y + px;
+        const ux = 2*(x*ox - y*oy) + 1;
+        oy = 2*(x*oy + y*ox);
+        ox = ux;
+        y = 2*x*y + py;
+        x = tx;
+        const d2 = x*x + y*y;
+        if (d2 > 4) {
+          if (near && j >= near.prefix + 5) return near;
+          break;
+        }
+        if (near || j < 3 * period || d2 < .33 || d2 > 2.6) continue;
+        const mag = Math.hypot(ox, oy);
+        if (mag * size < 12 || mag > 2e9) continue;
+        near = {
+          cx:px, cy:py, prefix:j, rx:x, ry:y, radius:.105, tolerance:.39/mag, words:[],
+          landmark:{kind:"island", period, x:cx, y:cy, size}
+        };
+      }
+    }
+  }
+
+  function aim(seed, kind) {
+    const random = orbit.generator(seed);
+    for (let tries = 0; tries < 60000; tries++) {
+      const guess = orbit.candidate(random);
+      if (!guess) continue;
+      let target;
+      if (kind === "island") target = islandTarget(guess, random);
+      else if (kind === "lace") target = {...guess, landmark:{kind}};
+      else target = spiralTarget(guess, random, kind);
+      if (target) { target.seed = seed; return target; }
+    }
+  }
+
+  // Make several types of inverse excursions. Some follow a rotating
+  // repeller for a few turns, others pass near a fold of the critical orbit.
+  function branches(target, seed, count) {
+    const random = orbit.generator(seed ^ 0x517cc1b7);
+    const {cx, cy, landmark} = target;
+    const spiral = !!landmark.expansion;
+    const end = [target.rx, target.ry];
+    const u = 1 - 4*cx, v = -4*cy;
+    const a = Math.sqrt((Math.hypot(u,v) + u) * .5);
+    const pole = [(1-a)*.5, -v/(4*a || 1)];
+    const path = [];
+    let x = 0, y = 0;
+    for (let i=0; i<Math.min(20, target.prefix); i++) {
+      const temp = x*x - y*y + cx;
+      y = 2*x*y + cy; x = temp;
+      path.push([x, y]);
+    }
+    for (let i = 0; i < 80 * count && target.words.length < count; i++) {
+      const mode = Math.floor(random()*4);
+      const free = 6 + Math.floor(random()*18);
+      const stay = mode === 0 ? 0 : mode === 1 ? path.length :
+        5 + Math.floor(random() * 19);
+      const close = free + stay + Math.floor(12*random());
+      const guide = {
+        minimum:Math.max(15, free + stay),
+        steps:spiral ? close + (landmark.kind === "spiral" ? 160 : 48) : 64,
+        pull(j) {
+          if (spiral && j >= close) return end;
+          if (j >= free && j < free + stay) {
+            return mode === 1 ? path[free + stay - j - 1] : pole;
+          }
+        }
+      };
+      const word = orbit.makeWord(target, random, guide);
+      if (word) target.words.push(word);
+      if (i === 240 && !target.words.length) break;
+    }
+    return target.words.length;
+  }
+
+  return {aim, branches, root};
+})(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
+if (typeof module !== "undefined") module.exports = Landmarks;
+
+</script>
+<script>
+// Search seeds only. Regenerate with tools/scan.cjs and tools/catalog.cjs.
+const Catalog = {
+  spiral: [781, 775, 990, 5, 217, 749, 321, 768, 836, 338, 67, 474, 242, 725, 375, 529, 247, 228, 42, 519, 539, 297, 243, 452, 417, 715, 680, 855, 940, 869, 709, 176, 828, 737, 332, 707, 1023, 289, 60, 656, 640, 212, 470, 379, 408, 770, 27, 912, 827, 813, 336, 283, 769, 23, 761, 416, 14, 875, 43, 1004, 75, 89, 847, 108, 788, 160, 309, 696, 1015, 320, 651, 995, 365, 44, 592, 754, 535, 891, 549, 593, 817, 81, 834, 560, 837, 82, 288, 633, 168, 610, 258, 37, 502, 346, 726, 1013],
+  crown: [337, 309, 269, 605, 150, 940, 289, 20, 683, 251, 590, 393, 568, 841, 343, 477, 164, 403, 781, 390, 1009, 3, 44, 520, 955, 982, 72, 392, 572, 277, 356, 380, 351, 362, 921, 702, 962, 518, 704, 735, 450, 182, 763, 119, 886, 791, 772, 859, 589, 788, 733, 957, 341, 256, 800, 12, 872, 544, 89, 848, 51, 726, 745, 931, 59, 613, 533, 550, 948, 252, 1012, 976, 799, 862, 603, 132, 476, 713, 719, 409, 91, 1, 857, 546, 691, 71, 354, 226, 41, 105, 717, 1000, 286, 183, 927, 410],
+  island: [680, 645, 556, 593, 261, 657, 250, 490, 127, 162, 368, 499, 141, 104, 774, 822, 1003, 858, 165, 281, 762, 459, 197, 766, 649, 248, 813, 757, 945, 69, 715, 936, 761, 252, 870, 74, 465, 724, 147, 651, 103, 167, 200, 639, 170, 125, 417, 867, 821, 885, 688, 705, 251, 982, 707, 52, 407, 574, 31, 508, 302, 662, 555, 37, 7, 136, 223, 142, 512, 754, 212, 899, 940, 695, 985, 447, 258, 1016, 981, 331, 45, 790, 995, 468, 327, 841, 257, 731, 696, 5, 85, 550, 480, 563, 799, 826],
+  lace: [284, 413, 792, 394, 535, 606, 409, 121, 4, 638, 686, 984, 148, 158, 630, 659, 959, 40, 1003, 1001, 808, 431, 28, 435, 960, 673, 965, 342, 734, 983, 298, 146, 247, 786, 410, 406, 801, 884, 588, 257, 651, 149, 88, 108, 13, 430, 220, 858, 451, 679, 573, 349, 294, 333, 385, 414, 629, 919, 351, 918, 306, 85, 0, 700, 313, 553, 145, 276, 719, 581, 597, 784, 577, 976, 43, 423, 372, 612, 490, 310, 945, 237, 318, 201, 368, 555, 964, 670, 454, 188, 596, 428, 727, 461, 751, 957]
+};
+if (typeof module !== "undefined") module.exports = Catalog;
+
+</script>
+<script>
+// Rank the geometry, independently of colour and GPU speed.
+const Director = ((orbit, sights) => {
+  "use strict";
+  const N = 24, rings = 5, harmonics = 9;
+  const cos = [], sin = [];
+  for (let k = 0; k < harmonics; k++) {
+    for (let j = 0; j < N; j++) {
+      cos.push(Math.cos(2*Math.PI*k*j/N));
+      sin.push(Math.sin(2*Math.PI*k*j/N));
+    }
+  }
+  const cap = x => Math.max(0, Math.min(1, x));
+  const fit = (x, mean, width) => Math.exp(-(((x-mean)/width)**2));
+  const average = (frames, key) => frames.reduce((s, f) => s + f[key], 0) / frames.length;
+
+  // A tiny polar image of distances to the boundary. The orbit and its
+  // derivative start at the common prefix. Near a deep target dc is negligible.
+  function probe(cx, cy, zx, zy, ax, ay, dc = 0, limit = 100) {
+    const row = new Float64Array(N);
+    const prev = new Float64Array(2*harmonics);
+    const energy = new Float64Array(harmonics);
+    const coherence = new Float64Array(2*harmonics);
+    let total = 0, variance = 0, tooFine = 0, flat = 0, occupied = 0;
+    for (let r = 0; r < rings; r++) {
+      const radius = 1.25 * 2 ** ((r + 1 - rings) * .63);
+      let sum = 0, sum2 = 0;
+      for (let j = 0; j < N; j++) {
+        const u = radius*cos[N+j], v = radius*sin[N+j];
+        let x = zx + ax*u - ay*v, y = zy + ax*v + ay*u;
+        const px = cx + dc*u, py = cy + dc*v;
+        let dx = ax, dy = ay;
+        let d = x*x + y*y;
+        for (let i=0; i<limit && d<256; i++) {
+          const tx = x*x - y*y + px;
+          const td = 2*(x*dx - y*dy) + dc;
+          dy = 2*(x*dy + y*dx);
+          dx = td;
+          y = 2*x*y + py;
+          x = tx;
+          d = x*x + y*y;
+        }
+        const dist = d >= 256 ? .5*Math.log(d)*Math.sqrt(d/(dx*dx + dy*dy)) : 0;
+        if (dist < .001) tooFine++;
+        if (dist < .085) occupied++;
+        const value = 1 / (1 + 12*dist);
+        row[j] = value;
+        sum += value;
+        sum2 += value*value;
+      }
+      total += sum;
+      const spread = Math.max(0, sum2 - sum*sum/N);
+      variance += spread;
+      if (spread < .24) flat++;
+      // Angular Fourier components measure spokes. Consistent phase drift
+      // between concentric rings is evidence of a spiral.
+      for (let k = 1; k < harmonics; k++) {
+        let re = 0, im = 0;
+        for (let j=0; j<N; j++) {
+          re += row[j]*cos[k*N+j];
+          im += row[j]*sin[k*N+j];
+        }
+        energy[k] += re*re + im*im;
+        coherence[2*k] += prev[2*k]*re + prev[2*k+1]*im;
+        coherence[2*k+1] += prev[2*k]*im - prev[2*k+1]*re;
+        prev[2*k] = re;
+        prev[2*k+1] = im;
+      }
+    }
+    const norm = 2 / (N * Math.max(.001, variance));
+    let arms = 2, symmetry = 0, twist = 0;
+    for (let k=2; k<harmonics; k++) {
+      const re = coherence[2*k], im = coherence[2*k+1];
+      const signal = (.4*energy[k] + .75*Math.hypot(re, im)) * norm;
+      if (signal > symmetry) { symmetry = signal; arms = k; }
+      twist = Math.max(twist, Math.abs(im) * norm);
+    }
+    const density = occupied/(N*rings), black = tooFine/(N*rings);
+    const contrast = Math.sqrt(variance/(N*rings));
+    const oneSided = energy[1]*norm;
+    const balance = fit(density, .53, .34);
+    const clear = cap((.63 - black)*2.6) * cap(contrast*4.8);
+    const score = clear*(.49*balance + .28*(1-oneSided) + .23*cap(3*symmetry))
+                - .08*flat - .50*cap((black-.25)*2);
+    return {score, density, contrast, black, symmetry, twist, arms, oneSided};
+  }
+
+  // A future block can be previewed in the dynamical plane without knowing
+  // the far-away decimal digits of the zoom centre or the screen orientation.
+  function describe(route, word) {
+    const frames = [];
+    let bits = 0, next = .1;
+    for (const [x, y] of word.points) {
+      if (bits >= next && bits < word.bits - 3) {
+        frames.push(probe(route.cx, route.cy, x, y, .036, 0));
+        next = bits + 3;
+      }
+      bits += Math.log2(2 * Math.hypot(x, y));
+    }
+    if (!frames.length) frames.push(probe(route.cx, route.cy, route.rx, route.ry, .036, 0));
+    const low = Math.min(...frames.map(f => f.score));
+    const high = Math.max(...frames.map(f => f.symmetry));
+    const twist = Math.max(...frames.map(f => f.twist));
+    const coverage = average(frames, "density");
+    const kinds = new Set(frames.filter(f => f.symmetry > .17).map(f => f.arms));
+    const quality = .82*average(frames, "score") + .18*low + .03*kinds.size;
+    return {word, quality, coverage, high, twist, dark:average(frames,"black"),
+            lead:frames[0], end:frames[frames.length-1]};
+  }
+
+  function novelty(a, b) {
+    return cap(1.7*Math.abs(a.density-b.density) + .85*Math.abs(a.symmetry-b.symmetry)
+      + .42*Math.abs(a.oneSided-b.oneSided) + .17*(a.arms !== b.arms));
+  }
+
+  // Plan a group of six successive excursions. Fixed endpoints make each
+  // group independently reproducible, including when seeking or refining C.
+  // A look-ahead cache never changes a choice that has already been used.
+  function planner(seed, candidates) {
+    const cache = new Map();
+    const bridge = index => candidates[orbit.blockHash(seed, index) % Math.ceil(candidates.length*.55)];
+    function group(index) {
+      const random = orbit.generator(orbit.blockHash(seed ^ 0x9e3779b9, index));
+      const picks = [bridge(index)];
+      const after = bridge(index+1n);
+      while (picks.length < 6) {
+        const prev = picks[picks.length-1];
+        const focus = Math.floor(random()*4);
+        let best, highest = -Infinity;
+        for (const c of candidates) {
+          if (c === after || picks.includes(c)) continue;
+          const change = novelty(prev.end, c.lead);
+          const interest = [c.twist*2, c.high, c.coverage, 1-c.coverage][focus];
+          const range = Math.abs(prev.coverage - c.coverage) + Math.abs(prev.dark - c.dark);
+          const score = c.quality + .22*change + .24*interest + .26*range + .35*random();
+          if (score > highest) { highest = score; best = c; }
+        }
+        picks.push(best);
+      }
+      if (cache.size >= 6) cache.delete(cache.keys().next().value);
+      cache.set(index, picks);
+      return picks;
+    }
+    return {
+      at(index) {
+        const key = index/6n;
+        return (cache.get(key) || group(key))[Number(index%6n)].word;
+      }
+    };
+  }
+
+  function prepare(route, anchor) {
+    if (sights.branches(route, anchor, 48) < 14) return;
+    const choices = route.words.map(word => describe(route, word));
+    choices.sort((a,b) => b.quality - a.quality);
+    return choices.slice(0, Math.ceil(choices.length*.76));
+  }
+
+  function configure(route, choices, seed) {
+    route.seed = seed;
+    route.plan = planner(seed, choices);
+    route.center = orbit.solve(route);
+    return !!route.center;
+  }
+
+  function plan(route, anchor, seed = anchor) {
+    const choices = prepare(route, anchor);
+    route.anchor = anchor;
+    return !!choices && configure(route, choices, seed);
+  }
+
+  // Survey the actual parameter plane using the same normalized prefix as the GPU.
+  function survey(route, depths) {
+    const z = new orbit.Zoom(route);
+    const [cx, cy] = z.stream.center;
+    const views = [];
+    for (const d of depths) {
+      while (z.depth < d) z.double();
+      const [x,y] = z.stream.queue[z.stream.head];
+      views.push(probe(cx,cy,x,y,z.ax,z.ay,z.dc,260));
+    }
+    return views;
+  }
+
+  // The catalogue supplies promising neighbourhoods. Each visit uses new
+  // inverse branches selected by the session seed, including the first one.
+  // Score three versions of the same approach before committing to a centre.
+  const preview = [6, 8, 11, 14, 17, 21, 26, 32, 39, 48, 57, 69, 84, 102];
+  function audition(base, anchor, seed) {
+    const choices = prepare(base, anchor);
+    if (!choices) return;
+    let best, highest = -Infinity;
+    for (let i = 0n; i < 3n; i++) {
+      const route = {...base, anchor};
+      if (!configure(route, choices, orbit.blockHash(seed, i))) continue;
+      const m = route.landmark;
+      if (m.size && Math.hypot(m.x-route.center[0],m.y-route.center[1]) > 1.35*m.size) continue;
+      const frames = survey(route, preview);
+      let total = 0;
+      for (let j = 0; j < frames.length; j++) {
+        const f = frames[j];
+        total += f.score + (j ? .4*novelty(f, frames[j-1]) : 0);
+        if (m.kind === "spiral") total += .4*cap(5*f.twist);
+        if (m.kind === "crown" && f.arms >= 3) total += .4*cap(3*f.symmetry);
+      }
+      if (total > highest) { highest = total; best = route; }
+    }
+    return best;
+  }
+
+  function pick(seed, mode = "auto", history = []) {
+    const catalog = typeof module === "undefined" ? Catalog : require("./catalog");
+    const random = orbit.generator(seed);
+    let kind = mode;
+    if (mode === "auto") {
+      const recent = history.slice(history.length < 4 ? -3 : -2);
+      const next = Object.keys(catalog).filter(k => !recent.some(h => h.kind === k));
+      kind = next[Math.floor(random()*next.length)];
+    }
+    const pool = catalog[kind].filter(id => !history.some(h => h.kind === kind && h.anchor === id));
+    const past = history.slice(-6);
+    for (let i = 0; i < 12 && pool.length; i++) {
+      const j = Math.floor(pool.length * random()**1.3);
+      const anchor = pool.splice(j, 1)[0];
+      const base = sights.aim(anchor, kind);
+      if (!base) continue;
+      if (i < 5 && past.some(h => Math.hypot(h.center[0] - base.cx,
+              Math.abs(h.center[1]) - Math.abs(base.cy)) < .032)) continue;
+      const route = audition(base, anchor, seed);
+      if (route) return route;
+    }
+    throw new Error("Не удалось найти интересную точку на границе");
+  }
+
+  return {plan, pick, survey, probe, novelty};
+})(typeof module === "undefined" ? MandelOrbit : require("./orbit"),
+   typeof module === "undefined" ? Landmarks : require("./landmarks"));
+if (typeof module !== "undefined") module.exports = Director;
+
+</script>
+<script>
+// Live camera. A screen coordinate u is measured in units of 2^-depth.
+// A change of course translates the entire local polynomial, including
+// derivatives. It never has to add a sub-pixel delta to a global double.
+const Pilot = ((orbit) => {
+  "use strict";
+  const {inverse, generator, blockHash} = orbit;
+  const clamp = x => Math.min(1,Math.max(0,x));
+
+  function chart(z) {
+    const [x,y] = z.stream.queue[z.stream.head];
+    const [cx,cy] = z.stream.center;
+    const {ax,ay,bx,by,tx,ty,dc} = z;
+    return {x,y,cx,cy,ax,ay,bx,by,tx,ty,dc};
+  }
+
+  // Translate z(u)=z0 + Au + Bu² + Tu³ and its Taylor coefficients.
+  function shift(q,u,v) {
+    const r=u*u-v*v, s=2*u*v;
+    const bx=q.bx+q.tx*u-q.ty*v, by=q.by+q.tx*v+q.ty*u;
+    return {
+      x:q.x+q.ax*u-q.ay*v+bx*r-by*s, y:q.y+q.ax*v+q.ay*u+bx*s+by*r,
+      cx:q.cx+q.dc*u, cy:q.cy+q.dc*v,
+      ax:q.ax+2*(q.bx*u-q.by*v)+3*(q.tx*r-q.ty*s),
+      ay:q.ay+2*(q.bx*v+q.by*u)+3*(q.tx*s+q.ty*r),
+      bx:3*bx-2*q.bx, by:3*by-2*q.by, tx:q.tx, ty:q.ty, dc:q.dc
+    };
+  }
+
+  // An uncoloured distance sample in screen units. A finite iteration
+  // budget intentionally treats unresolved detail as dense foreground.
+  function distance(q,u,v,limit) {
+    const r=u*u-v*v, s=2*u*v;
+    const bx=q.bx+q.tx*u-q.ty*v, by=q.by+q.tx*v+q.ty*u;
+    let x=q.x+q.ax*u-q.ay*v+bx*r-by*s, y=q.y+q.ax*v+q.ay*u+bx*s+by*r;
+    let dx=q.ax+2*(q.bx*u-q.by*v)+3*(q.tx*r-q.ty*s);
+    let dy=q.ay+2*(q.bx*v+q.by*u)+3*(q.tx*s+q.ty*r);
+    const cx=q.cx+q.dc*u, cy=q.cy+q.dc*v;
+    for (let i=0; i<limit; i++) {
+      const d=x*x+y*y;
+      if (d>=256) return .5*Math.log(d)*Math.sqrt(d/(dx*dx+dy*dy));
+      const nx=x*x-y*y+cx, nd=2*(x*dx-y*dy)+q.dc;
+      dy=2*(x*dy+y*dx); dx=nd;
+      y=2*x*y+cy; x=nx;
+    }
+    return 0;
+  }
+
+  // Pick well-spaced regions that contain detail at more than one scale.
+  // This is a geometric scan of the current view, independent of palette.
+  function regions(q,random) {
+    const nx=31, ny=23, step=.081, grid=new Float32Array(nx*ny);
+    const ox=.8*(random()-.5)-15, oy=.8*(random()-.5)-11;
+    for (let j=0; j<ny; j++) for (let i=0; i<nx; i++) {
+      const d=distance(q,(i+ox)*step,(j+oy)*step,112);
+      grid[i+j*nx]=1/(1+18*d);
+    }
+    const sites=[];
+    for (let j=2; j<ny-2; j++) for (let i=2; i<nx-2; i++) {
+      const k=i+j*nx, u=(i+ox)*step, v=(j+oy)*step;
+      const radius=Math.hypot(u,v);
+      if (radius>1.0 || grid[k]<.36) continue;
+      let sum=0, sum2=0, fine=0, difference=0;
+      for (let l=k-2*nx; l<=k+2*nx; l+=nx) for (let h=l-2; h<=l+2; h++) {
+        const value=grid[h];
+        sum+=value; sum2+=value*value;
+        if (value>.98) fine++;
+        if (h>l-2) difference+=Math.abs(value-grid[h-1]);
+        if (l>k-2*nx) difference+=Math.abs(value-grid[h-nx]);
+      }
+      const spread=Math.sqrt(Math.max(0,sum2/25-(sum/25)**2));
+      const merit=spread + .02*difference + .10*grid[k] - .012*fine
+        - .12*radius + .13*random();
+      sites.push({u,v,merit});
+    }
+    sites.sort((a,b)=>b.merit-a.merit);
+    const out=[];
+    for (const p of sites) {
+      if (out.some(a => (p.u-a.u)**2+(p.v-a.v)**2 < .026)) continue;
+      out.push(p);
+      if (out.length===22) break;
+    }
+    // Include the area already approached, even when the scout is sparse.
+    out.push({u:0,v:0});
+    return out;
+  }
+
+  // A parameter whose critical orbit lands on a repelling fixed point can
+  // serve as a stable reference. The camera can leave it on the next turn.
+  function pole(cx,cy,sign) {
+    const [a,b]=inverse(1-4*cx,-4*cy,sign,0);
+    return [.5*(1+a),.5*b];
+  }
+
+  // Follow the orbit of a promising pixel until neighbouring samples have
+  // separated. The recorded directions specify a local inverse branch.
+  function trace(q,u,v,reach) {
+    let {x,y,cx,cy,ax,ay,dc}=shift(q,u,v);
+    const path=[];
+    for (let i=0; i<180; i++) {
+      const d=x*x+y*y, mag=ax*ax+ay*ay;
+      if (mag>=reach*reach || d>4) return mag>6 && i>0 ? path : null;
+      if (d<1e-12) return null;
+      path.push([x,y]);
+      const nx=x*x-y*y+cx, na=2*(x*ax-y*ay)+dc;
+      ay=2*(x*ay+y*ax); ax=na;
+      y=2*x*y+cy; x=nx;
+    }
+    return null;
+  }
+
+  function pull(cx,cy,sign,path,points) {
+    let [x,y]=pole(cx,cy,sign);
+    if (!(4*(x*x+y*y)>1.08)) return null;
+    const a=1-2*x, b=-2*y, m=a*a+b*b;
+    let dx=a/m, dy=-b/m;
+    if (points) points[path.length]=[x,y];
+    for (let j=path.length-1; j>=0; j--) {
+      [x,y]=inverse(x-cx,y-cy,path[j][0],path[j][1]);
+      const norm=x*x+y*y;
+      if (!(norm>1e-10)) return null;
+      const f=.5/norm;
+      const nx=((dx-1)*x+dy*y)*f;
+      dy=(dy*x-(dx-1)*y)*f; dx=nx;
+      if (points) points[j]=[x,y];
+    }
+    return {x,y,dx,dy};
+  }
+
+  // Newton iteration in the *local* coordinate; even at depth 1,000,000
+  // the derivative used in the solve is of ordinary floating-point size.
+  function target(q,u,v,path,sign) {
+    const u0=u, v0=v;
+    for (let pass=0; pass<10; pass++) {
+      const p=shift(q,u,v);
+      const w=pull(p.cx,p.cy,sign,path);
+      if (!w) return;
+      const a=p.ax-q.dc*w.dx, b=p.ay-q.dc*w.dy;
+      const den=a*a+b*b;
+      if (den<1e-18) return;
+      const x=w.x-p.x, y=w.y-p.y;
+      const du=(a*x+b*y)/den, dv=(a*y-b*x)/den;
+      if (du*du+dv*dv<1e-20 && x*x+y*y<1e-22) {
+        const points=[];
+        pull(p.cx,p.cy,sign,path,points);
+        p.x=w.x; p.y=w.y;
+        return {p,u,v,points,sign};
+      }
+      u+=du; v+=dv;
+      if (!((u-u0)**2+(v-v0)**2<.24 && u*u+v*v<1.1)) break;
+    }
+  }
+
+  // Inspect a neighbourhood using a low-resolution distance field. Reward
+  // structure in several directions, contrast and balanced negative space.
+  // No named motif, colour or target order is part of the score.
+  function inspect(q,scale) {
+    const w=15, h=9;
+    const values=new Float32Array(w*h), sectors=new Float32Array(9);
+    let sum=0, sum2=0, dark=0, xx=0, yy=0, xy=0, edge=0, bends=0;
+    for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
+      const d=distance(q,(i-7)*.247*scale,(j-4)*.247*scale,146)/scale;
+      const a=1/(1+12*d), k=i+w*j;
+      values[k]=a;
+      sectors[Math.floor(i/5)+3*Math.floor(j/3)]+=a;
+      sum+=a; sum2+=a*a;
+      if (d<.0018) dark++;
+    }
+    for (let j=1; j<h-1; j++) for (let i=1; i<w-1; i++) {
+      const k=i+w*j;
+      const x=values[k-1]-values[k+1], y=values[k-w]-values[k+w];
+      xx+=x*x; yy+=y*y; xy+=x*y;
+      const mag=Math.hypot(x,y);
+      edge+=mag;
+      const lap=4*values[k]-values[k-1]-values[k+1]-values[k+w]-values[k-w];
+      bends+=Math.min(mag,Math.abs(lap));
+    }
+    const mean=sum/(w*h), contrast=Math.sqrt(Math.max(0,sum2/(w*h)-mean*mean));
+    const variety=1-Math.hypot(xx-yy,2*xy)/(xx+yy+.00001);
+    const balance=1-clamp(Math.abs(mean-.47)*2);
+    const clarity=clamp((.59-dark/(w*h))*2.7)*clamp(contrast*4.9);
+    const score=clarity*(.28*balance+.24*variety+.22*clamp(edge/43)
+      +.15*clamp(bends/27)+.11*clamp(contrast*3.7));
+    const signature=Array.from(sectors,s=>Math.round(s*255/15));
+    signature.push(Math.round(variety*255),Math.round(255*dark/(w*h)));
+    return {score,signature};
+  }
+
+  function difference(a,b) {
+    let d=0;
+    for (let i=0; i<a.length; i++) d+=Math.abs(a[i]-b[i]);
+    return clamp(d/(a.length*60));
+  }
+
+  // Run a few small previews per animation frame. A candidate is judged by
+  // the entire approach, so an intricate speck surrounded by empty space
+  // doesn't win on the merit of a single image.
+  function* search(q,seed,depth,memory) {
+    const random=generator(blockHash(seed,depth));
+    const sites=regions(q,random);
+    yield;
+    let best=null, highest=-Infinity;
+    for (const {u,v} of sites) {
+      const path=trace(q,u,v,72+random()*260);
+      if (!path) continue;
+      const sign=random()<.65 ? -1 : 1;
+      const view=target(q,u,v,path,sign) || target(q,u,v,path,-sign);
+      if (!view) continue;
+      const {p}=view;
+      const radius=Math.hypot(view.u,view.v);
+      if (radius>1.02) continue;
+      let total=0, low=1, variation=0, previous=null, novelty=1;
+      for (const scale of [.5,.25,.125,.0625,.03125]) {
+        const {score,signature}=inspect(p,scale);
+        total+=score;
+        low=Math.min(low,score);
+        if (previous) variation+=difference(previous,signature);
+        if (scale===.0625) {
+          view.signature=signature;
+          for (const past of memory) novelty=Math.min(novelty,difference(signature,past));
+        }
+        previous=signature;
+      }
+      const merit=.155*total+.225*low+.055*variation+.19*novelty
+        - .12*radius*radius + .044*random();
+      if (merit>highest) { highest=merit; best=view; }
+      yield;
+    }
+    return best;
+  }
+
+  // Preview a future chart by advancing a shallow copy. No mutable camera
+  // data is read by the search after that: pausing or changing speed cannot
+  // change which candidates it evaluates.
+  function predict(z,steps) {
+    const copy=Object.assign(Object.create(orbit.Zoom.prototype),z);
+    const s=z.stream;
+    copy.stream=Object.assign(Object.create(orbit.Stream.prototype),s,{
+      queue:s.queue.slice(s.head), head:0,
+      landing:s.landing && {...s.landing}
+    });
+    for (let i=0; i<steps; i++) copy.double();
+    return chart(copy);
+  }
+
+  class Camera extends orbit.Zoom {
+    constructor(route,tail=512) {
+      super(route,tail);
+      // Start with a finite preperiodic reference as well. This makes every
+      // frame self contained, even if it is shared before the first turn.
+      const path=this.stream.origin.slice(1,151);
+      const start=target(chart(this),0,0,path,1);
+      if (!start) throw new Error("Не удалось построить начальную орбиту");
+      this.stream.steer([start.p.cx,start.p.cy],start.points,start.sign,this.skipped);
+      this.initial=this.stream.center.slice();
+      this.seed=route.seed;
+      this.memory=[];
+      this.nextTurn=5n;
+      this.pan=null;
+      this.plan=null;
+      this.choice=null;
+    }
+
+    // Both ends have zero camera velocity in the parameter plane. Expressing
+    // the offset in current screen units avoids huge powers of two.
+    offset(fraction) {
+      const factor=this.dc*2**-fraction;
+      let x=(-.735-this.initial[0])*factor, y=-this.initial[1]*factor;
+      if (this.pan) {
+        const t=Number(this.depth-this.pan.start)+fraction;
+        if (t<4) {
+          const v=clamp(t/4);
+          const k=(1+1.6*t)*Math.exp((Math.LN2-1.6)*t)*(1-v*v*(3-2*v));
+          x-=this.pan.u*k; y-=this.pan.v*k;
+        }
+      }
+      return [x,y];
+    }
+
+    scout(budget=1.5) {
+      if (this.choice!==null) return;
+      const end=performance.now()+budget;
+      if (!this.plan) {
+        const q=predict(this,Number(this.nextTurn-this.depth));
+        this.plan=search(q,this.seed,this.nextTurn,this.memory);
+      }
+      do {
+        const result=this.plan.next();
+        if (result.done) {
+          this.choice=result.value || false;
+          this.plan=null;
+          return;
+        }
+      } while (performance.now()<end);
+    }
+
+    turn(view) {
+      const {u,v,p,points,sign,signature}=view;
+      this.stream.steer([p.cx,p.cy],points,sign,this.skipped);
+      this.ax=p.ax; this.ay=p.ay; this.bx=p.bx; this.by=p.by;
+      this.pan={start:this.depth,u,v};
+      this.memory.push(signature);
+      if (this.memory.length>5) this.memory.shift();
+    }
+
+    double() {
+      super.double();
+      if (this.depth<this.nextTurn) return;
+      this.scout(Infinity);
+      if (this.choice) this.turn(this.choice);
+      this.nextTurn=this.depth+(this.choice ? 4n : 1n);
+      this.choice=null;
+    }
+
+    // A deliberate seek follows the current reference without surveying
+    // the hundreds of thousands of invisible frames. Survey the arrival.
+    jump(count,last) {
+      this.choice=this.plan=null;
+      const arrival=last ? Math.min(count,7) : 0;
+      for (let i=0; i<count-arrival; i++) super.double();
+      this.pan=null;
+      this.nextTurn=this.depth+1n;
+      for (let i=0; i<arrival; i++) this.double();
+    }
+  }
+
+  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect};
+})(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
+if (typeof module !== "undefined") module.exports=Pilot;
+
+</script>
+<script>
+// Share the actual numerical state of the current view, without a server,
+// a screenshot or replaying camera choices from the start of the flight.
+const Position = ((orbit,pilot) => {
+  "use strict";
+  const prefix="#v1.";
+  const axes=[[1,0],[0,1],[-1,0],[0,-1]];
+  const fields=["ax","ay","bx","by","tx","ty"];
+  const tail=512;
+
+  function check(valid) {
+    if (!valid) throw new Error("Ссылка повреждена или устарела");
+  }
+  function hash(bytes) {
+    let h=2166136261;
+    for (const byte of bytes) h=Math.imul(h^byte,16777619);
+    return h>>>0;
+  }
+  function direction([x,y]) {
+    return Math.abs(x)>Math.abs(y) ? (x>0 ? 0 : 2) : (y>0 ? 1 : 3);
+  }
+
+  function encode(z,fraction,rate,theme) {
+    const data=[], word=new DataView(new ArrayBuffer(8));
+    const uint=n=>{
+      do {
+        const low=Number(n & 127n);
+        n>>=7n;
+        data.push(low+(n ? 128 : 0));
+      } while (n);
+    };
+    const number=x=>{
+      word.setFloat64(0,x,true);
+      data.push(...new Uint8Array(word.buffer));
+    };
+    // Two bits per inverse branch give a well-conditioned sign test even
+    // if the complex square root is nearly horizontal or nearly vertical.
+    const pack=(path,start,count)=>{
+      for (let j=0; j<count; j+=4) {
+        let b=0;
+        for (let i=0; i<4 && i+j<count; i++) b|=direction(path[start+i+j])<<(i*2);
+        data.push(b);
+      }
+    };
+    const s=z.stream;
+    uint(z.depth); uint(z.skipped); uint(BigInt(z.seed>>>0));
+    data.push(theme,4+Math.log2(rate),Number(z.nextTurn-z.depth));
+    number(fraction);
+    s.center.forEach(number);
+    if (z.depth<=96n) z.initial.forEach(number);
+    if (z.skipped!==1n) for (const key of fields) number(z[key]);
+    const age=z.pan ? Number(z.depth-z.pan.start) : 4;
+    data.push(Math.min(age,4));
+    if (age<4) { number(z.pan.u); number(z.pan.v); }
+    const {remaining,sign}=s.landing;
+    data.push(remaining,sign===1 ? 1 : 0);
+    pack(s.queue,s.head,remaining);
+    if (z.skipped>BigInt(tail)) s.origin[tail].forEach(number);
+    pack(s.origin,1,Math.min(tail,Number(z.skipped))-1);
+    data.push(z.memory.length);
+    for (const image of z.memory) data.push(...image);
+    const checksum=hash(data);
+    for (let i=0; i<4; i++) data.push((checksum>>>(i*8))&255);
+    return prefix+btoa(String.fromCharCode(...data))
+      .replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+  }
+
+  function decode(fragment) {
+    check(fragment.startsWith(prefix) && fragment.length<2048);
+    const code=fragment.slice(prefix.length);
+    check(/^[A-Za-z0-9_-]+$/.test(code));
+    const raw=atob(code.replaceAll("-","+").replaceAll("_","/"));
+    const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+    const data=new DataView(bytes.buffer);
+    const end=bytes.length-4;
+    check(end>30 && hash(bytes.subarray(0,end))===data.getUint32(end,true));
+    let pos=0;
+    const byte=()=>{check(pos<end); return bytes[pos++];};
+    const uint=()=>{
+      let n=0n, shift=0n, b;
+      do {
+        b=byte();
+        n+=BigInt(b&127)<<shift;
+        shift+=7n;
+      } while (b>=128);
+      return n;
+    };
+    const number=()=>{
+      const x=data.getFloat64(pos,true);
+      pos+=8;
+      check(Number.isFinite(x) && Math.abs(x)<=4);
+      return x;
+    };
+    const pair=()=>[number(),number()];
+    const z=Object.create(pilot.Camera.prototype);
+    z.depth=uint(); z.skipped=uint(); z.seed=Number(uint());
+    check(z.skipped>=1n && z.seed<=0xffffffff);
+    const theme=byte(), speed=byte(), ahead=byte(), fraction=number();
+    check(theme<3 && speed<=7 && ahead>=1 && ahead<=5 && fraction>=0 && fraction<1);
+    z.nextTurn=z.depth+BigInt(ahead);
+    const center=pair();
+    z.initial=z.depth<=96n ? pair() : center.slice();
+    z.dc=z.depth>96n ? 0 : 2**-Number(z.depth);
+    if (z.skipped===1n) {
+      check(z.depth<=14n);
+      z.ax=z.dc;
+      z.ay=z.bx=z.by=z.tx=z.ty=0;
+    } else {
+      for (const key of fields) z[key]=number();
+      check(Math.hypot(z.ax,z.ay)>1e-8 && Math.hypot(z.ax,z.ay)<.005);
+    }
+    const age=byte();
+    check(age<=4);
+    z.pan=age<4 ? {start:z.depth-BigInt(age),u:number(),v:number()} : null;
+    z.choice=z.plan=null;
+    const [cx,cy]=center;
+    check(Math.hypot(cx,cy)<=2.001);
+    function unpack(count,point) {
+      const path=new Array(count+1);
+      path[count]=point;
+      const start=pos;
+      pos+=Math.ceil(count/4);
+      check(pos<=end);
+      for (let j=count-1; j>=0; j--) {
+        const b=bytes[start+(j>>2)]>>(2*(j&3));
+        const [x,y]=path[j+1];
+        path[j]=orbit.inverse(x-cx,y-cy,...axes[b&3]);
+        check(Math.hypot(...path[j])>1e-10);
+      }
+      return path;
+    }
+    const remaining=byte(), pole=byte(), sign=pole===1 ? 1 : -1;
+    const point=pilot.pole(cx,cy,sign);
+    check(remaining<=180 && pole<=1 && Math.hypot(...point)>.519);
+    const queue=unpack(remaining,point);
+    const n=Math.min(Number(z.skipped),tail);
+    const terminal=z.skipped>BigInt(tail) ? pair() : queue[0];
+    const origin=[[0,0],...unpack(n-1,terminal)];
+    check(Math.hypot(origin[1][0]-cx,origin[1][1]-cy)<1e-6);
+    const stream=Object.create(orbit.Stream.prototype);
+    Object.assign(stream,{center,queue,origin,head:0,tail,landing:{point,sign,remaining}});
+    stream.fill();
+    for (let i=n+1; i<=tail; i++) origin[i]=queue[i-n];
+    z.stream=stream;
+    const images=byte();
+    check(images<=5 && pos+images*11===end);
+    z.memory=Array.from({length:images},()=>Array.from({length:11},byte));
+    return {zoom:z,fraction,rate:2**(speed-4),theme};
+  }
+
+  return {encode,decode,prefix};
+})(typeof module==="undefined" ? MandelOrbit : require("./orbit"),
+   typeof module==="undefined" ? Pilot : require("./pilot"));
+if (typeof module!=="undefined") module.exports=Position;
+
+</script>
+<script>
+// Only the fractional octave and elapsed frame time use Number. The scale of
+// the whole view is never converted to a floating point number.
+class Motion {
+  constructor() {
+    this.fraction = 0;
+    this.rate = .5;
+    this.previous = null;
+  }
+
+  step(zoom, now) {
+    const elapsed = this.previous === null ? 0 : now - this.previous;
+    this.previous = now;
+    if (elapsed <= 0) return 0;
+    // Do not fast-forward after a sleeping computer or a suspended tab.
+    if (elapsed >= 2000) return 0;
+    this.fraction += elapsed * this.rate / 1000;
+    while (this.fraction >= 1) {
+      zoom.double();
+      this.fraction--;
+    }
+    return elapsed;
+  }
+
+  // Decimal approximation for display only. Retain the exact binary exponent
+  // for values beyond the precision of the conversion constant.
+  label(depth) {
+    if (depth < 14n) {
+      const n = 2 ** (Number(depth) + this.fraction);
+      return [n.toLocaleString("ru-RU", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + "×", ""];
+    }
+    if (depth > 10n ** 25n) {
+      return [(2 ** this.fraction).toFixed(2).replace(".", ",") + " · 2", depth.toString()];
+    }
+    const unit = 10n ** 32n;
+    const log = 30102999566398119521373889472449n * depth;
+    let exponent = log / unit;
+    let m = 10 ** (Number(log % unit) / 1e32 + this.fraction * Math.LOG10E * Math.LN2);
+    if (m >= 9.995) { exponent++; m *= .1; }
+    return [m.toFixed(2).replace(".", ",") + " · 10", exponent.toString()];
+  }
+}
+
+// Keep motion independent of GPU load. Prefer native pixels, reduce spatial
+// supersampling first, and drop resolution only on slower devices.
+class Quality {
+  static levels = [[.32, 1], [.46, 1], [.62, 1], [.79, 1], [1, 1], [1, 2], [1, 4]];
+  constructor(gl) {
+    this.gl = gl;
+    this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    this.level = 5;
+    this.frames = 0;
+    this.good = this.slow = 0;
+    this.query = null;
+    this.lastChange = 0;
+  }
+
+  get setting() { return Quality.levels[this.level]; }
+
+  observe(slow, fast, now) {
+    this.slow = slow ? this.slow + 1 : 0;
+    this.good = fast ? this.good + 1 : 0;
+    const minSlow = this.timer ? 2 : 5;
+    const minFast = this.timer ? 12 : 180;
+    if (this.slow >= minSlow && this.level > 0) {
+      this.level--;
+    } else if (this.good >= minFast && this.level < Quality.levels.length - 1 &&
+               now - this.lastChange > 1800) {
+      this.level++;
+    } else return;
+    this.lastChange = now;
+    this.good = this.slow = 0;
+  }
+
+  begin(now, elapsed) {
+    const {gl, timer, query} = this;
+    if (!timer) {
+      if (elapsed > 0) this.observe(elapsed > 24, elapsed < 18.5, now);
+      return false;
+    }
+    if (query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) {
+        const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+        this.observe(ms > 11, ms < 3.8, now);
+      }
+      gl.deleteQuery(query);
+      this.query = null;
+    }
+    if (this.query || this.frames++ % 5 !== 0) return false;
+    this.query = gl.createQuery();
+    if (!this.query) return false;
+    gl.beginQuery(timer.TIME_ELAPSED_EXT, this.query);
+    return true;
+  }
+
+  end() { this.gl.endQuery(this.timer.TIME_ELAPSED_EXT); }
+}
+
+if (typeof module !== "undefined") module.exports = {Motion, Quality};
+
+</script>
+<script>
+// WebGL2 only sees a local chart. No global coordinate or zoom exponent
+// is packed into a 32-bit uniform.
+class FractalRenderer {
+  constructor(canvas, tail) {
+    const gl = canvas.getContext("webgl2", {
+      alpha: false, antialias: false, depth: false, stencil: false,
+      powerPreference: "high-performance", preserveDrawingBuffer: false
+    });
+    if (!gl) throw new Error("Для отрисовки нужен WebGL 2. Включите аппаратное ускорение в браузере.");
+    this.gl = gl;
+    this.tail = tail;
+    this.rows = new Float32Array(4 * (tail + 1));
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, FractalRenderer.vertex],
+                                 [gl.FRAGMENT_SHADER, FractalRenderer.fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader));
+      }
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program));
+    }
+    gl.useProgram(program);
+    gl.disable(gl.DITHER);
+    this.u = {};
+    for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
+                       "tail", "theme", "antialias", "orbit", "first"]) {
+      this.u[key] = gl.getUniformLocation(program, key);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, tail + 1, 2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.u.orbit, 0);
+    gl.uniform1i(this.u.tail, tail);
+  }
+
+  draw(zoom, fraction, theme = 0, aa = 1) {
+    const {gl, u} = this;
+    const {width, height} = gl.canvas;
+    gl.viewport(0, 0, width, height);
+    if (this.stream !== zoom.stream || this.last !== zoom.skipped ||
+        this.revision !== zoom.stream.revision) {
+      this.stream = zoom.stream;
+      this.revision = this.stream.revision;
+      this.last = zoom.skipped;
+      this.stream.rows(this.rows);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.tail + 1, 2, gl.RG, gl.FLOAT, this.rows);
+    }
+    const scale = 2 ** -fraction;
+    const [cx, cy] = this.stream.center;
+    const offset = zoom.offset ? zoom.offset(fraction) :
+      [(-.735 - cx)*scale*zoom.dc, -cy*scale*zoom.dc];
+    gl.uniform2f(u.size, width, height);
+    gl.uniform2f(u.offset, offset[0], offset[1]);
+    gl.uniform1f(u.dc, zoom.dc);
+    gl.uniform1f(u.scale, scale);
+    gl.uniform2f(u.a, zoom.ax, zoom.ay);
+    gl.uniform2f(u.b, zoom.bx, zoom.by);
+    gl.uniform2f(u.t, zoom.tx, zoom.ty);
+    gl.uniform1f(u.phase, Number(zoom.skipped % 32n));
+    gl.uniform1i(u.first, zoom.skipped === 1n);
+    gl.uniform1i(u.theme, theme);
+    gl.uniform1i(u.antialias, aa);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  static vertex = `#version 300 es
+  void main() {
+    vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+    gl_Position = vec4(p, 0., 1.);
+  }`;
+
+  static fragment = `#version 300 es
+  precision highp float;
+  precision highp int;
+  uniform highp sampler2D orbit;
+  uniform vec2 size, a, b, t, offset;
+  uniform float scale, dc, phase;
+  uniform int tail, theme, antialias;
+  uniform bool first;
+  out vec4 outColor;
+  const vec3 ink = vec3(.009, .014, .030);
+
+  vec2 mul(vec2 x, vec2 y) {
+    return vec2(x.x*y.x - x.y*y.y, x.x*y.y + x.y*y.x);
+  }
+
+  vec3 palette(float n) {
+    float q = fract(n / 32.);
+    vec3 dark = vec3(.028, .060, .153);
+    vec3 mid = vec3(.055, .38, .56);
+    vec3 bright = vec3(.61, .962, .94);
+    vec3 hot = vec3(1., .719, .315);
+    vec3 rust = vec3(.49, .151, .076);
+    if (theme == 1) {
+      dark = vec3(.095, .036, .168);
+      mid = vec3(.40, .19, .745);
+      bright = vec3(.97, .68, .90);
+      hot = vec3(1., .441, .228);
+      rust = vec3(.534, .076, .236);
+    } else if (theme == 2) {
+      dark = vec3(.030, .044, .051);
+      mid = vec3(.22, .403, .477);
+      bright = vec3(.999, .999, .96);
+      hot = vec3(.555, .81, .819);
+      rust = vec3(.072, .229, .279);
+    }
+    vec3 col = mix(dark, mid, smoothstep(.034, .217, q));
+    col = mix(col, bright, smoothstep(.213, .363, q));
+    col = mix(col, vec3(1., .972, .846), smoothstep(.355, .426, q));
+    col = mix(col, hot, smoothstep(.42, .525, q));
+    col = mix(col, rust, smoothstep(.51, .726, q));
+    return mix(col, dark, smoothstep(.71, 1., q));
+  }
+
+  vec3 sampleSet(vec2 frag) {
+    float pixel = 2. * max(1.30 / size.y, 1.62 / size.x);
+    vec2 u = ((frag - size * .5) * pixel + offset) * scale;
+    vec2 delta = mul(a + mul(b + mul(t, u), u), u);
+    vec2 deriv = a + mul(2. * b + mul(3. * t, u), u);
+    vec2 add = dc * u;
+    vec2 ref = texelFetch(orbit, ivec2(0), 0).rg;
+    vec2 z = ref + delta;
+    if (first) {
+      // Here the current orbit index is 1. A conservative margin avoids
+      // rounding interior tests across the boundary of the main two bulbs.
+      vec2 m = z - vec2(.25, 0.);
+      float q = dot(m, m);
+      vec2 bulb = z + vec2(1., 0.);
+      if (q * (q + m.x) < .25 * m.y * m.y - 0.000002 ||
+          dot(bulb, bulb) < .062498) return ink;
+    }
+
+    int j = 0, row = 0;
+    float weight = 1.;
+    for (int i = 0; i < tail; i++) {
+      float d2 = dot(z, z);
+      if (d2 > 256.) {
+        float logRadius = .5 * log(d2);
+        float n = phase + float(i) + 1. - log2(logRadius);
+        float distance = sqrt(d2) * logRadius / max(length(deriv), 1e-20);
+        distance *= weight / scale;
+        vec2 normal = mul(z, vec2(deriv.x, -deriv.y));
+        normal /= max(length(normal), 1e-20);
+        float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
+        float glow = exp(-1.52 * sqrt(distance));
+        vec3 col = palette(n);
+        col *= .67 + .48 * light;
+        col += .10 * pow(light, 9.) * vec3(1., .96, .91);
+        col += .10 * exp(-4. * sqrt(distance)) * palette(n + 11.);
+        // Attenuate detail below one sample to keep filaments from sparkling.
+        float edge = smoothstep(.01, .82, distance / pixel);
+        float fade = 1. - smoothstep(float(tail) * .75, float(tail), float(i));
+        // The unresolved exterior can be very dense around a mini copy.
+        // Low-pass its rapidly alternating hue while keeping the edge
+        // distinguishable from pixels that did not escape.
+        float dense = 1. - smoothstep(.0005, .046, distance / pixel);
+        vec3 fine = .16 * col + (.035 + .19 * dense) * palette(10.5);
+        return mix(ink, mix(fine, col, edge), glow * fade);
+      }
+
+      // Perturbation with rebasing. Ref and delta are kept separate until
+      // testing escape, even when adding them would erase the displacement.
+      if (d2 < dot(delta, delta)) {
+        delta = z;
+        ref = vec2(0.);
+        j = 0;
+        row = 1;
+      }
+      deriv = 2. * mul(z, deriv) + vec2(dc * weight, 0.);
+      if (dot(deriv, deriv) > 1e24) {
+        deriv *= 5.960464477539063e-8;
+        weight *= 5.960464477539063e-8;
+      }
+      delta = mul(2. * ref + delta, delta) + add;
+      j++;
+      ref = texelFetch(orbit, ivec2(j, row), 0).rg;
+      z = ref + delta;
+    }
+    return ink;
+  }
+
+  void main() {
+    vec2 p = gl_FragCoord.xy;
+    vec3 c;
+    if (antialias >= 4) {
+      c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
+               + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
+    } else if (antialias == 2) {
+      c = .5 * (sampleSet(p + vec2(-.25, -.25)) + sampleSet(p + vec2(.25, .25)));
+    } else {
+      c = sampleSet(p);
+    }
+    float noise = fract(52.982 * fract(dot(p, vec2(.06711056, .00583715))));
+    outColor = vec4(c + (noise - .5) / 255., 1.);
+  }`;
+}
+
+</script>
+<script>
+"use strict";
+const element = id => document.getElementById(id);
+const canvas = document.querySelector("canvas");
+const controls = document.querySelector("nav");
+const routeHistory = [];
+const motion = new Motion();
+const tail = 512;
+let renderer, zoom, timer, quality, maxSize, noticeTimer;
+let request = 0, theme = 0, playing = true, lost = false, jumping = 0;
+let screenWidth = 0, screenHeight = 0;
+
+function show() {
+  clearTimeout(timer);
+  document.body.classList.remove("idle");
+  if (playing) timer = setTimeout(() => {
+    if (!document.hasFocus() || !controls.matches(":hover, :focus-within")) {
+      document.body.classList.add("idle");
+    }
+  }, 3500);
+}
+
+function label() {
+  if (document.body.classList.contains("idle")) return;
+  const [mantissa, exponent] = motion.label(zoom.depth);
+  element("mantissa").textContent = mantissa;
+  element("exponent").textContent = exponent;
+}
+
+function paint(highQuality = !playing) {
+  if (!zoom || !renderer || lost) return;
+  const [res, samples] = highQuality ? [1, 4] : quality.setting;
+  const w = Math.max(1, Math.round(screenWidth * res));
+  const h = Math.max(1, Math.round(screenHeight * res));
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  renderer.draw(zoom, motion.fraction, theme, samples);
+  label();
+}
+
+function resize() {
+  if (!renderer || lost) return;
+  const dpi = Math.min(devicePixelRatio, maxSize[0] / Math.max(1, innerWidth),
+                       maxSize[1] / Math.max(1, innerHeight));
+  screenWidth = innerWidth * dpi;
+  screenHeight = innerHeight * dpi;
+  paint();
+}
+
+function newRoute() {
+  // Keep the current view until a new target has passed all numeric checks.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    try {
+      const route = seed%4 ? Director.pick(seed, "auto", routeHistory) : MandelOrbit.choose(seed);
+      zoom = new Pilot.Camera(route, tail);
+      routeHistory.push({kind:route.landmark?.kind, anchor:route.anchor, center:route.center});
+      if (routeHistory.length > 16) routeHistory.shift();
+      jumping = 0;
+      motion.fraction = 0;
+      motion.previous = null;
+      return;
+    } catch (error) {
+      if (attempt === 3) throw error;
+    }
+  }
+}
+
+function frame(now) {
+  request = 0;
+  if (document.hidden || lost) return;
+  if (jumping) {
+    // Keep input responsive during long, explicitly requested seeks.
+    const until = performance.now() + 10;
+    do {
+      const count = Math.min(4096, jumping);
+      zoom.jump(count, count===jumping);
+      jumping -= count;
+    } while (jumping && performance.now() < until);
+    if (jumping) {
+      label();
+      request = requestAnimationFrame(frame);
+      return;
+    }
+    if (!playing) { paint(true); return; }
+  }
+  if (!playing) return;
+  const elapsed = motion.step(zoom, now);
+  zoom.scout();
+  const measuring = quality.begin(now, elapsed);
+  paint(false);
+  if (measuring) quality.end();
+  request = requestAnimationFrame(frame);
+}
+
+function syncAnimation() {
+  if (request) cancelAnimationFrame(request);
+  request = 0;
+  motion.previous = null;
+  if (document.hidden || lost) return;
+  if (playing || jumping) request = requestAnimationFrame(frame);
+  else paint(true);
+}
+
+function changeSpeed(factor) {
+  motion.rate = Math.max(.0625, Math.min(8, motion.rate * factor));
+  element("slower").disabled = motion.rate <= .0625;
+  element("faster").disabled = motion.rate >= 8;
+  element("speed").textContent = "×2 за " + (1 / motion.rate).toLocaleString("ru-RU") + " с";
+}
+
+function skip(million) {
+  if (jumping || lost) return;
+  jumping = million ? 1_000_000 : 4096;
+  syncAnimation();
+}
+
+function setAction(id, name, key) {
+  element(id).setAttribute("aria-label", name);
+  element(id).title = name + " (" + key + ")";
+}
+
+function playback(on) {
+  playing = on;
+  document.body.classList.toggle("paused", !playing);
+  setAction("play", playing ? "Пауза" : "Продолжить", "пробел");
+  show();
+  syncAnimation();
+}
+
+function pause() { playback(!playing); }
+
+function notice(text) {
+  clearTimeout(noticeTimer);
+  element("notice").textContent=text;
+  noticeTimer=setTimeout(()=>{ element("notice").textContent=""; },3200);
+}
+
+function sharedView(fragment) {
+  try {
+    const saved=Position.decode(fragment);
+    zoom=saved.zoom;
+    jumping=0;
+    motion.fraction=saved.fraction;
+    motion.rate=saved.rate;
+    motion.previous=null;
+    document.body.dataset.theme=theme=saved.theme;
+    changeSpeed(1);
+    playback(false);
+    return true;
+  } catch {
+    notice("Не удалось прочитать ссылку. Проверьте, что она скопирована целиком.");
+    return false;
+  }
+}
+
+async function share() {
+  if (jumping) { notice("Дождитесь окончания перемотки"); return; }
+  const site=/^https?:$/.test(location.protocol)
+    ? location.origin+location.pathname : "https://sqarrt.github.io/endlessbrot/";
+  const url=site+Position.encode(zoom,motion.fraction,motion.rate,theme);
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    // The local WebView and some browsers don't expose the async API.
+    const field=document.createElement("textarea");
+    field.value=url;
+    field.readOnly=true;
+    field.style.cssText="position:fixed;left:0;top:0;opacity:0";
+    document.body.append(field);
+    field.select();
+    let copied=false;
+    try { copied=document.execCommand("copy"); } catch {}
+    field.remove();
+    if (!copied) { window.prompt("Скопируйте ссылку на кадр",url); return; }
+  }
+  notice("Ссылка на кадр скопирована");
+}
+
+function snapshot() {
+  paint(true);
+  const name = "Mandelbrot-" + zoom.seed.toString(16) +
+    "-2pow" + zoom.depth + "-" + Math.floor(motion.fraction * 1000) + ".png";
+  canvas.toBlob(blob => {
+    if (!blob) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+  });
+}
+
+function initGraphics() {
+  renderer = new FractalRenderer(canvas, tail);
+  quality = new Quality(renderer.gl);
+  maxSize = renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS);
+  element("error").textContent = "";
+  lost = false;
+  resize();
+  syncAnimation();
+}
+
+element("play").onclick = pause;
+element("random").onclick = () => {
+  newRoute();
+  if (location.hash) history.replaceState(null,"",location.href.split("#")[0]);
+  playback(true);
+};
+element("share").onclick = share;
+element("skip").onclick = event => skip(event.shiftKey);
+element("faster").onclick = () => changeSpeed(2);
+element("slower").onclick = () => changeSpeed(.5);
+element("photo").onclick = snapshot;
+element("palette").onclick = () => {
+  theme = (theme + 1) % 3;
+  document.body.dataset.theme = theme;
+  paint();
+};
+element("full").onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+};
+document.onfullscreenchange = () => {
+  setAction("full", document.fullscreenElement ? "Выйти из полноэкранного режима" : "На весь экран", "F");
+  resize();
+};
+document.onkeydown = event => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const id = {
+    Space:"play", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
+    Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
+    NumpadAdd:"faster", NumpadSubtract:"slower"
+  }[event.code];
+  if (event.code === "ArrowRight") {
+    event.preventDefault();
+    if (!event.repeat) skip(event.shiftKey);
+    show();
+  } else if (id) {
+    event.preventDefault();
+    if (!event.repeat || id === "slower" || id === "faster") element(id).click();
+    show();
+  } else if (event.code === "KeyH") {
+    clearTimeout(timer);
+    document.body.classList.toggle("idle");
+    label();
+  } else if (event.code === "Tab") show();
+};
+controls.addEventListener("click", e => {
+  if (e.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+  show();
+});
+controls.addEventListener("pointerleave", show);
+canvas.addEventListener("dblclick", () => element("full").click());
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  lost = true;
+  element("error").textContent = "Восстанавливаю отрисовку…";
+  syncAnimation();
+});
+canvas.addEventListener("webglcontextrestored", initGraphics);
+document.onvisibilitychange = syncAnimation;
+document.onpointermove = document.onpointerdown = show;
+document.onpaste = event => {
+  const text=event.clipboardData?.getData("text/plain").trim() || "";
+  const i=text.indexOf(Position.prefix);
+  if (i>=0 && renderer) sharedView(text.slice(i));
+};
+window.onhashchange = () => {
+  if (location.hash) sharedView(location.hash);
+};
+window.onresize = resize;
+try {
+  if (!location.hash || !sharedView(location.hash)) newRoute();
+  changeSpeed(1);
+  initGraphics();
+  show();
+} catch (error) {
+  lost = true;
+  controls.hidden = true;
+  element("error").textContent = error.message;
+}
+
+</script>
+</body>
+</html>

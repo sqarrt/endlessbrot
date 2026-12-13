@@ -1,0 +1,131 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #020408;
+  color: #f2f7ff;
+  overflow: hidden;
+  font: 14px/1.3 "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  --accent: #94f5dc;
+  --spectrum: #1265ad, #74ebf0, #ffc665, #be3923;
+}
+canvas { width: 100vw; height: 100vh; display: block; touch-action: manipulation }
+body[data-theme="1"] { --accent: #f8bce6; --spectrum: #6124ba, #dc7ee7, #ffab6d, #c82c69 }
+body[data-theme="2"] { --accent: #c8effc; --spectrum: #0e475a, #71b1ca, #fffbf6 }
+header, nav {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  transition: opacity .32s ease, transform .32s ease;
+}
+header {
+  inset: 0 0 auto;
+  justify-content: space-between;
+  padding: clamp(18px, 2.4vw, 36px);
+  text-shadow: 0 1px 5px #000b;
+  pointer-events: none;
+  background: linear-gradient(#0006, transparent);
+}
+.brand { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600 }
+.brand svg { width: 33px; height: 22px; color: var(--accent); stroke-width: 2.6px }
+#scale {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: .025em;
+  font-variant-numeric: tabular-nums;
+}
+#exponent { font-size: .73em; vertical-align: .48em; color: var(--accent) }
+nav {
+  left: 50%;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  justify-content: center;
+  gap: 4px;
+  padding: 9px;
+  border-radius: 22px;
+  border: 1px solid #dfeeff32;
+  box-shadow: 0 8px 36px #0005, inset 0 1px #ffffff08;
+  background: #080f1cdb;
+  backdrop-filter: blur(20px);
+  white-space: nowrap;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .15s, transform .15s;
+}
+button:enabled:hover { background: #ffffff19 }
+button:enabled:active { transform: scale(.93) }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+button:disabled { opacity: .3; cursor: default }
+svg { width: 20px; height: 20px; display: block }
+svg:not([fill]) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#play { color: #09141b; background: var(--accent); border-radius: 14px }
+#play:hover { filter: brightness(1.09) }
+#random, #share { gap: 9px; width: auto; padding: 0 12px }
+#random svg, #share svg { width: 19px }
+.speed { display: flex; align-items: center; gap: 2px; margin: 0 4px }
+.speed::before, .speed::after { content: ""; height: 21px; width: 1px; background: #f0f8ff30 }
+#speed { min-width: 98px; text-align: center; font-variant-numeric: tabular-nums }
+.swatch { width: 20px; height: 20px; background: linear-gradient(130deg,var(--spectrum)); border-radius: 50%; box-shadow: inset 0 0 0 1px #fff3 }
+.paused .pause, body:not(.paused) .start, :fullscreen .open, :not(:fullscreen) > body .close { display: none }
+body.idle { cursor: none }
+body.idle nav, body.idle header { opacity: 0; pointer-events: none }
+body.idle nav { transform: translate(-50%, 8px) }
+#error { position: fixed; inset: 45% 12px auto; text-align: center; white-space: pre-wrap; pointer-events: none }
+#notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(26px, env(safe-area-inset-bottom)) + 75px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  background: #080f1cea;
+  border: 1px solid #dfeeff32;
+  border-radius: 14px;
+  padding: 10px 16px;
+  color: var(--accent);
+  pointer-events: none;
+}
+#notice:empty, [hidden] { display: none }
+@media (max-width: 760px) {
+  #random span, #share span { display: none }
+  #random, #share { width: 40px; padding: 0 }
+  nav { gap: 0; padding: 6px; border-radius: 18px }
+  .speed { margin: 0; gap: 0 }
+  #speed { min-width: 84px; font-size: 13px }
+  .brand { font-size: 14px; gap: 8px }
+}
+@media (max-width: 466px) {
+  #photo { display: none }
+  button, #random, #share { width: 36px }
+  header { padding: 14px }
+  #scale { font-size: 13px }
+}
+@media (max-width: 392px) {
+  #skip { display: none }
+}
+@media (max-width: 354px) {
+  button, #random, #share { width: 34px }
+  #full { display: none }
+  nav { padding: 4px }
+  .brand svg { display: none }
+}
+@media (max-height: 430px) {
+  nav { bottom: 10px }
+  header { padding: 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  header, nav, button { transition: none }
+}

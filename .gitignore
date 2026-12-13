@@ -1,0 +1,7 @@
+.build/
+.qa/
+.idea/
+node_modules/
+Mandelbrot.exe
+Mandelbrot.html
+examples/zoom-2pow*.png

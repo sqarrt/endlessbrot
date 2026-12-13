@@ -1,0 +1,204 @@
+// WebGL2 only sees a local chart. No global coordinate or zoom exponent
+// is packed into a 32-bit uniform.
+class FractalRenderer {
+  constructor(canvas, tail) {
+    const gl = canvas.getContext("webgl2", {
+      alpha: false, antialias: false, depth: false, stencil: false,
+      powerPreference: "high-performance", preserveDrawingBuffer: false
+    });
+    if (!gl) throw new Error("Для отрисовки нужен WebGL 2. Включите аппаратное ускорение в браузере.");
+    this.gl = gl;
+    this.tail = tail;
+    this.rows = new Float32Array(4 * (tail + 1));
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, FractalRenderer.vertex],
+                                 [gl.FRAGMENT_SHADER, FractalRenderer.fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader));
+      }
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program));
+    }
+    gl.useProgram(program);
+    gl.disable(gl.DITHER);
+    this.u = {};
+    for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
+                       "tail", "theme", "antialias", "orbit", "first"]) {
+      this.u[key] = gl.getUniformLocation(program, key);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, tail + 1, 2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.u.orbit, 0);
+    gl.uniform1i(this.u.tail, tail);
+  }
+
+  draw(zoom, fraction, theme = 0, aa = 1) {
+    const {gl, u} = this;
+    const {width, height} = gl.canvas;
+    gl.viewport(0, 0, width, height);
+    if (this.stream !== zoom.stream || this.last !== zoom.skipped ||
+        this.revision !== zoom.stream.revision) {
+      this.stream = zoom.stream;
+      this.revision = this.stream.revision;
+      this.last = zoom.skipped;
+      this.stream.rows(this.rows);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.tail + 1, 2, gl.RG, gl.FLOAT, this.rows);
+    }
+    const scale = 2 ** -fraction;
+    const [cx, cy] = this.stream.center;
+    const offset = zoom.offset ? zoom.offset(fraction) :
+      [(-.735 - cx)*scale*zoom.dc, -cy*scale*zoom.dc];
+    gl.uniform2f(u.size, width, height);
+    gl.uniform2f(u.offset, offset[0], offset[1]);
+    gl.uniform1f(u.dc, zoom.dc);
+    gl.uniform1f(u.scale, scale);
+    gl.uniform2f(u.a, zoom.ax, zoom.ay);
+    gl.uniform2f(u.b, zoom.bx, zoom.by);
+    gl.uniform2f(u.t, zoom.tx, zoom.ty);
+    gl.uniform1f(u.phase, Number(zoom.skipped % 32n));
+    gl.uniform1i(u.first, zoom.skipped === 1n);
+    gl.uniform1i(u.theme, theme);
+    gl.uniform1i(u.antialias, aa);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  static vertex = `#version 300 es
+  void main() {
+    vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+    gl_Position = vec4(p, 0., 1.);
+  }`;
+
+  static fragment = `#version 300 es
+  precision highp float;
+  precision highp int;
+  uniform highp sampler2D orbit;
+  uniform vec2 size, a, b, t, offset;
+  uniform float scale, dc, phase;
+  uniform int tail, theme, antialias;
+  uniform bool first;
+  out vec4 outColor;
+  const vec3 ink = vec3(.009, .014, .030);
+
+  vec2 mul(vec2 x, vec2 y) {
+    return vec2(x.x*y.x - x.y*y.y, x.x*y.y + x.y*y.x);
+  }
+
+  vec3 palette(float n) {
+    float q = fract(n / 32.);
+    vec3 dark = vec3(.028, .060, .153);
+    vec3 mid = vec3(.055, .38, .56);
+    vec3 bright = vec3(.61, .962, .94);
+    vec3 hot = vec3(1., .719, .315);
+    vec3 rust = vec3(.49, .151, .076);
+    if (theme == 1) {
+      dark = vec3(.095, .036, .168);
+      mid = vec3(.40, .19, .745);
+      bright = vec3(.97, .68, .90);
+      hot = vec3(1., .441, .228);
+      rust = vec3(.534, .076, .236);
+    } else if (theme == 2) {
+      dark = vec3(.030, .044, .051);
+      mid = vec3(.22, .403, .477);
+      bright = vec3(.999, .999, .96);
+      hot = vec3(.555, .81, .819);
+      rust = vec3(.072, .229, .279);
+    }
+    vec3 col = mix(dark, mid, smoothstep(.034, .217, q));
+    col = mix(col, bright, smoothstep(.213, .363, q));
+    col = mix(col, vec3(1., .972, .846), smoothstep(.355, .426, q));
+    col = mix(col, hot, smoothstep(.42, .525, q));
+    col = mix(col, rust, smoothstep(.51, .726, q));
+    return mix(col, dark, smoothstep(.71, 1., q));
+  }
+
+  vec3 sampleSet(vec2 frag) {
+    float pixel = 2. * max(1.30 / size.y, 1.62 / size.x);
+    vec2 u = ((frag - size * .5) * pixel + offset) * scale;
+    vec2 delta = mul(a + mul(b + mul(t, u), u), u);
+    vec2 deriv = a + mul(2. * b + mul(3. * t, u), u);
+    vec2 add = dc * u;
+    vec2 ref = texelFetch(orbit, ivec2(0), 0).rg;
+    vec2 z = ref + delta;
+    if (first) {
+      // Here the current orbit index is 1. A conservative margin avoids
+      // rounding interior tests across the boundary of the main two bulbs.
+      vec2 m = z - vec2(.25, 0.);
+      float q = dot(m, m);
+      vec2 bulb = z + vec2(1., 0.);
+      if (q * (q + m.x) < .25 * m.y * m.y - 0.000002 ||
+          dot(bulb, bulb) < .062498) return ink;
+    }
+
+    int j = 0, row = 0;
+    float weight = 1.;
+    for (int i = 0; i < tail; i++) {
+      float d2 = dot(z, z);
+      if (d2 > 256.) {
+        float logRadius = .5 * log(d2);
+        float n = phase + float(i) + 1. - log2(logRadius);
+        float distance = sqrt(d2) * logRadius / max(length(deriv), 1e-20);
+        distance *= weight / scale;
+        vec2 normal = mul(z, vec2(deriv.x, -deriv.y));
+        normal /= max(length(normal), 1e-20);
+        float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
+        float glow = exp(-1.52 * sqrt(distance));
+        vec3 col = palette(n);
+        col *= .67 + .48 * light;
+        col += .10 * pow(light, 9.) * vec3(1., .96, .91);
+        col += .10 * exp(-4. * sqrt(distance)) * palette(n + 11.);
+        // Attenuate detail below one sample to keep filaments from sparkling.
+        float edge = smoothstep(.01, .82, distance / pixel);
+        float fade = 1. - smoothstep(float(tail) * .75, float(tail), float(i));
+        // The unresolved exterior can be very dense around a mini copy.
+        // Low-pass its rapidly alternating hue while keeping the edge
+        // distinguishable from pixels that did not escape.
+        float dense = 1. - smoothstep(.0005, .046, distance / pixel);
+        vec3 fine = .16 * col + (.035 + .19 * dense) * palette(10.5);
+        return mix(ink, mix(fine, col, edge), glow * fade);
+      }
+
+      // Perturbation with rebasing. Ref and delta are kept separate until
+      // testing escape, even when adding them would erase the displacement.
+      if (d2 < dot(delta, delta)) {
+        delta = z;
+        ref = vec2(0.);
+        j = 0;
+        row = 1;
+      }
+      deriv = 2. * mul(z, deriv) + vec2(dc * weight, 0.);
+      if (dot(deriv, deriv) > 1e24) {
+        deriv *= 5.960464477539063e-8;
+        weight *= 5.960464477539063e-8;
+      }
+      delta = mul(2. * ref + delta, delta) + add;
+      j++;
+      ref = texelFetch(orbit, ivec2(j, row), 0).rg;
+      z = ref + delta;
+    }
+    return ink;
+  }
+
+  void main() {
+    vec2 p = gl_FragCoord.xy;
+    vec3 c;
+    if (antialias >= 4) {
+      c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
+               + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
+    } else if (antialias == 2) {
+      c = .5 * (sampleSet(p + vec2(-.25, -.25)) + sampleSet(p + vec2(.25, .25)));
+    } else {
+      c = sampleSet(p);
+    }
+    float noise = fract(52.982 * fract(dot(p, vec2(.06711056, .00583715))));
+    outColor = vec4(c + (noise - .5) / 255., 1.);
+  }`;
+}
