@@ -1279,6 +1279,57 @@ function createPilot(orbit) {
     return z;
   }
 
+  // Magnitudes of angular harmonics describe the geometry independently
+  // of orientation. Compare several rings and several stages of a flight.
+  const circle=Array.from({length:24},(_,j)=>{
+    const a=2*Math.PI*j/24;
+    return [Math.cos(a),Math.sin(a)];
+  });
+  const historySize=12;
+  function describe(q) {
+    const features=new Float64Array(11);
+    for (const r of [.25,.56,1]) {
+      const ring=circle.map(([x,y])=>1/(1+12*distance(q,r*x,r*y,360)));
+      const mean=ring.reduce((a,b)=>a+b)/ring.length;
+      let spread=0,rough=0;
+      for (let j=0;j<ring.length;j++) {
+        spread+=(ring[j]-mean)**2;
+        rough+=Math.abs(ring[j]-ring[(j+1)%ring.length]);
+      }
+      features[0]+=mean;
+      features[1]+=2*Math.sqrt(spread/ring.length);
+      features[2]+=rough*2/ring.length;
+      for (let h=1;h<=8;h++) {
+        let x=0,y=0;
+        for (let j=0;j<ring.length;j++) {
+          const [a,b]=circle[j*h%ring.length];
+          x+=ring[j]*a; y+=ring[j]*b;
+        }
+        features[2+h]+=clamp(5*Math.hypot(x,y)/ring.length);
+      }
+    }
+    return features;
+  }
+
+  // Keep the 11-byte bookmark representation. Capture the route leading
+  // to the pole as well as the final frame, including after link replay.
+  function fingerprint(view,depth,hold) {
+    const z=preview(view,depth);
+    const sum=new Float64Array(11);
+    let d=0;
+    for (const fraction of [.25,.45,.65,1]) {
+      const at=Math.round(hold*fraction);
+      while (d<at) { z.double(); d++; }
+      const features=describe(chart(z));
+      for (let j=0;j<sum.length;j++) sum[j]+=features[j];
+    }
+    const image=Array.from(sum,x=>Math.round(255*clamp(x/12)));
+    // Keep the landing branch in the low bit of the final harmonic.
+    const positive=view.sign ? view.sign>0 : view.p.x>.5;
+    image[10]=(image[10]&254) | Number(positive);
+    return image;
+  }
+
   // Sample the journey and the destination separately. Accelerate the
   // chart between samples just as the real camera will, so a small feature
   // twenty or thirty doublings ahead can be evaluated at its own scale.
@@ -1305,10 +1356,39 @@ function createPilot(orbit) {
       if (previous) variation+=difference(previous,signature);
       previous=signature;
     }
-    let novelty=1;
-    for (const past of memory) novelty=Math.min(novelty,difference(previous,past));
-    const merit=.36*total/samples+.12*low+.42*end/3+.21*variation/(samples-1)+.14*novelty;
-    return {merit,hold,signature:previous,arrival};
+    const signature=fingerprint(view,depth,hold);
+    let repeat=0;
+    for (let i=0;i<memory.length;i++) {
+      const age=memory.length-1-i;
+      const match=1-clamp(difference(signature,memory[i])*3);
+      repeat=Math.max(repeat,match/(1+.08*age));
+    }
+    const merit=.42*total/samples+.12*low+.30*end/3+.21*variation/(samples-1)
+      -.35*repeat-.20*clamp((hold-arrival-4)/18);
+    return {merit,hold,signature,arrival};
+  }
+
+  // The original 31 x 23 grid never uses codes 713..1023. Reuse 289
+  // of those codes for deeper paths from the central 17 x 17 cells.
+  // This keeps old turn codes and the length of shared links unchanged.
+  const extended=31*23;
+  function deeper(q,u,v,path,sign,seed,depth,cell) {
+    const random=generator(blockHash(seed^cell,depth));
+    const extra=[];
+    // Extend the inverse itinerary before returning to a fixed point.
+    // Aim for an arrival close to the end of the pan, not halfway through.
+    let length=15, best, error=Infinity;
+    for (let pass=0;pass<5 && length>0;pass++) {
+      length=Math.min(length,432-path.length,48);
+      while (extra.length<length) extra.push([random()-.5,random()-.5]);
+      const view=target(q,u,v,path.concat(extra.slice(0,length)),sign);
+      if (!view) break;
+      const delta=36-arrivalTime(view.p,view.points);
+      if (Math.abs(delta)<error) { best=view; error=Math.abs(delta); }
+      if (!Number.isFinite(delta) || Math.abs(delta)<=1) break;
+      length+=Math.round(delta*.8);
+    }
+    return best;
   }
 
   function replayTurn(q,seed,depth,code,legacy) {
@@ -1318,18 +1398,33 @@ function createPilot(orbit) {
     } else {
       const cell=code&1023;
       const [ox,oy]=gridOrigin(generator(blockHash(seed,depth)));
-      const u=cell===1 ? 0 : (cell%31+ox)*.081;
-      const v=cell===1 ? 0 : (Math.floor(cell/31)+oy)*.081;
+      const long=cell>=extended;
+      const grid=long ? 7+(cell-extended)%17+31*(3+Math.floor((cell-extended)/17)) : cell;
+      const u=grid===1 ? 0 : (grid%31+ox)*.081;
+      const v=grid===1 ? 0 : (Math.floor(grid/31)+oy)*.081;
       const path=trace(q,u,v,4096);
-      view=path && target(q,u,v,path,code&1024 ? 1 : -1);
+      const sign=code&1024 ? 1 : -1;
+      view=path && (long ? deeper(q,u,v,path,sign,seed,depth,cell) : target(q,u,v,path,sign));
       if (!view) throw new Error("Не удалось восстановить поворот");
       view.cell=cell;
     }
-    const z=preview(view,depth);
     view.hold=duration(arrivalTime(view.p,view.points),view.stay,legacy);
-    for (let i=0; i<view.hold; i++) z.double();
-    view.signature=inspect(chart(z),1,true).signature;
+    view.signature=fingerprint(view,depth,view.hold);
     return view;
+  }
+
+  // Penalize completed cycles of any period fitting into the history.
+  // A different itinerary may still win on visual merit at the same pole.
+  function cycleCost(memory,sign) {
+    const branch=memory.map(image=>image[10]&1);
+    branch.push(Number(sign>0));
+    let cost=0;
+    for (let period=1;period*2<=branch.length;period++) {
+      let matched=0;
+      for (let i=branch.length-1;i>=period && branch[i]===branch[i-period];i--) matched++;
+      if (matched>=period) cost=Math.max(cost,.04*Math.min(5,matched));
+    }
+    return cost;
   }
 
   // Run a few small previews per animation frame. A candidate is judged by
@@ -1344,16 +1439,23 @@ function createPilot(orbit) {
     for (const {u,v,cell} of sites) {
       const path=trace(q,u,v,4096);
       if (!path) continue;
-      const sign=random()<.65 ? -1 : 1;
-      const view=target(q,u,v,path,sign) || target(q,u,v,path,-sign);
-      if (!view) continue;
-      const {p}=view;
-      const radius=Math.hypot(view.u,view.v);
-      if (radius>1.02 || (q.repeating && radius<.06)) continue;
-      const rating=approach(view,depth,memory);
-      const merit=rating.merit-.19*radius*radius-.06*radius+.012*random();
-      if (merit>highest) { highest=merit; best={...view,...rating,cell}; }
-      yield;
+      const x=cell%31-7,y=Math.floor(cell/31)-3;
+      const long=x>=0 && x<17 && y>=0 && y<17;
+      for (const sign of [-1,1]) {
+        const key=long ? extended+x+17*y : cell;
+        const view=long && deeper(q,u,v,path,sign,seed,depth,key);
+        const candidate=view || target(q,u,v,path,sign);
+        if (!candidate) continue;
+        const radius=Math.hypot(candidate.u,candidate.v);
+        if (radius>1.02 || (q.repeating && radius<.06)) continue;
+        const rating=approach(candidate,depth,memory);
+        const familiarity=cycleCost(memory,sign);
+        const merit=rating.merit-.19*radius*radius-.06*radius+.012*random()-familiarity;
+        if (merit>highest) {
+          highest=merit; best={...candidate,...rating,cell:view ? key : cell};
+        }
+        yield;
+      }
     }
     // An already interesting forward view wins close calls. Re-evaluate
     // later without changing the reference or starting a new pan.
@@ -1538,7 +1640,7 @@ function createPilot(orbit) {
         if (this.replay && this.tour.turns.length<=this.tour.legacyLegs) this.pan.legacy=true;
       }
       this.memory.push(this.choice.signature);
-      if (this.memory.length>5) this.memory.shift();
+      if (this.memory.length>historySize) this.memory.shift();
       this.nextTurn=this.depth+BigInt(this.choice.hold);
       this.choice=null;
     }
@@ -1571,7 +1673,7 @@ function createPilot(orbit) {
     return result.value;
   }
 
-  return {turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+  return {cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
 }
 const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;
@@ -1880,7 +1982,7 @@ const Position = ((orbit,pilot,sights,director) => {
     for (let i=n+1; i<=tail; i++) origin[i]=queue[i-n];
     z.stream=stream;
     const images=byte();
-    check(images<=5 && pos+images*11===end);
+    check(images<=pilot.historySize && pos+images*11===end);
     z.memory=Array.from({length:images},()=>Array.from({length:11},byte));
     return {zoom:z,fraction,rate:2**(speed-4),theme};
   }

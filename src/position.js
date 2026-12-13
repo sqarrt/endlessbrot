@@ -300,7 +300,7 @@ const Position = ((orbit,pilot,sights,director) => {
     for (let i=n+1; i<=tail; i++) origin[i]=queue[i-n];
     z.stream=stream;
     const images=byte();
-    check(images<=5 && pos+images*11===end);
+    check(images<=pilot.historySize && pos+images*11===end);
     z.memory=Array.from({length:images},()=>Array.from({length:11},byte));
     return {zoom:z,fraction,rate:2**(speed-4),theme};
   }

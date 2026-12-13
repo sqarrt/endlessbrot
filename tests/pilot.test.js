@@ -12,6 +12,39 @@ function rows(z) {
   return result;
 }
 
+test("the planner penalizes repeated branches and cycles of different lengths",()=>{
+  const cost=(pattern,next)=>Pilot.cycleCost(Array.from(pattern,c=>{
+    const image=Array(11).fill(0);
+    image[10]=Number(c);
+    return image;
+  }),next);
+  assert.equal(cost("0",1),0);
+  assert.ok(cost("000",-1)>cost("0",-1));
+  assert.ok(cost("0101",-1)>cost("0101",1));
+  assert.ok(cost("00100",1)>0);
+});
+
+test("a long flight spends less time at fixed points and replays its route memory",()=>{
+  const z=new Pilot.Camera(Director.pick(41));
+  let fixed=0;
+  for (let i=0;i<600;i++) {
+    z.double();
+    if (i>=40 && z.stream.landing.remaining===0) fixed++;
+  }
+  assert.ok(fixed<560*.25);
+  assert.equal(z.memory.length,12);
+  assert.ok(z.tour.turns.some(code=>(code&1023)>=713));
+  const code=Position.encode(z,.25,.5,1);
+  const copy=Position.decode(code).zoom;
+  assert.deepEqual(copy.memory,z.memory);
+  assert.deepEqual(rows(copy),rows(z));
+  assert.deepEqual(copy.offset(.25),z.offset(.25));
+  assert.equal(Position.encode(copy,.25,.5,1),code);
+  z.tour=null;
+  const snapshot=Position.decode(Position.encode(z,.25,.5,1)).zoom;
+  assert.deepEqual(snapshot.memory,z.memory);
+});
+
 test("turns preserve the camera centre and local orbit, even below double precision",()=>{
   for (const seed of [0,11,205]) {
     const z=new Pilot.Camera(O.choose(seed));
