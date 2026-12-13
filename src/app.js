@@ -34,6 +34,7 @@ function paint() {
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   renderer.draw(zoom, motion.fraction, theme);
+  if (!marker.hidden) placeMarker();
   label();
 }
 
@@ -318,7 +319,61 @@ controls.addEventListener("click", e => {
   show();
 });
 controls.addEventListener("pointerleave", show);
-canvas.addEventListener("dblclick", () => element("full").click());
+// Use the very same units and bottom-up Y axis as the fragment shader.
+function pixelSize() {
+  return 2*Math.max(1.30/canvas.height,1.62/canvas.width);
+}
+
+let clickTimer;
+const marker=element("target");
+marker.onanimationend=()=>{marker.hidden=true;};
+function placeMarker() {
+  if (!zoom.pan || zoom.pan.phase===undefined || jumping) {
+    marker.hidden=true;
+    return;
+  }
+  const [x,y]=zoom.offset(motion.fraction);
+  const pixel=pixelSize();
+  marker.style.left=(50-100*x/(canvas.width*pixel))+"%";
+  marker.style.top=(50+100*y/(canvas.height*pixel))+"%";
+}
+
+canvas.addEventListener("click", event => {
+  clearTimeout(clickTimer);
+  if (event.detail>1 || !zoom || lost || jumping || !element("invalid").hidden) return;
+  const camera=zoom, depth=zoom.depth, pan=zoom.pan, f=motion.fraction;
+  const rect=canvas.getBoundingClientRect();
+  const [ox,oy]=zoom.offset(f);
+  const x=((event.clientX-rect.left)/rect.width-.5)*canvas.width*pixelSize();
+  const y=(.5-(event.clientY-rect.top)/rect.height)*canvas.height*pixelSize();
+  // Save the point under the cursor now. While waiting for a possible
+  // double-click the view can cross a doubling or an automatic turn.
+  clickTimer=setTimeout(()=>{
+    if (camera!==zoom || jumping || lost || zoom.depth-depth>4n) return;
+    const scale=2**(Number(zoom.depth-depth)-f);
+    let u=(x+ox)*scale, v=(y+oy)*scale;
+    if (pan!==zoom.pan && zoom.pan) {
+      const shift=2**Number(zoom.depth-zoom.pan.start);
+      u-=zoom.pan.u*shift;
+      v-=zoom.pan.v*shift;
+    }
+    if (!zoom.aim(u,v,motion.fraction)) {
+      notice("Рядом нет цели. Нажмите ближе к границе узора");
+      return;
+    }
+    pending=null;
+    clearTimeout(noticeTimer);
+    element("notice").textContent="";
+    marker.hidden=false;
+    for (const animation of marker.getAnimations()) animation.currentTime=0;
+    paint();
+    if (!playing) notice("Цель выбрана. Нажмите ▶ для продолжения");
+  },250);
+});
+canvas.addEventListener("dblclick", () => {
+  clearTimeout(clickTimer);
+  element("full").click();
+});
 canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
   lost = true;

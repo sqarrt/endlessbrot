@@ -53,12 +53,27 @@ const Position = ((orbit,pilot,sights,director) => {
     put16(origin|((4+Math.log2(rate))<<12));
     const exact=Math.round(fraction*10000);
     const format=fraction===0 ? 0 : exact/10000===fraction ? 1 : 2;
-    data.push(theme|(format<<2)|(log.jumps.length ? 16 : 0));
+    // Old links implicitly use short legs up to the last recorded turn.
+    // Carry a single boundary byte only when extending an old flight.
+    const timing=log.legacyLegs===log.turns.length ? 0 : log.legacyLegs ? 64 : 32;
+    data.push(theme|(format<<2)|(log.jumps.length ? 16 : 0)|timing|(log.aims.length ? 128 : 0));
+    if (timing===64) data.push(log.legacyLegs);
     if (format===1) put16(exact);
     if (format===2) {
       const buffer=new ArrayBuffer(8);
       new DataView(buffer).setFloat64(0,fraction,true);
       data.push(...new Uint8Array(buffer));
+    }
+    // Store only each accepted probe, not the search around the cursor.
+    if (log.aims.length) {
+      data.push(log.aims.length);
+      const record=new DataView(new ArrayBuffer(20));
+      for (const {at,u,v,phase,sign} of log.aims) {
+        record.setUint32(0,Number(at)*2+(sign===1 ? 1 : 0),true);
+        record.setFloat32(4,u,true); record.setFloat32(8,v,true);
+        record.setFloat64(12,phase,true);
+        data.push(...new Uint8Array(record.buffer));
+      }
     }
     let previous=0n;
     if (log.jumps.length) {
@@ -99,11 +114,22 @@ const Position = ((orbit,pilot,sights,director) => {
     const origin=data.getUint16(pos,true); pos+=2;
     const rate=2**(((origin>>12)&7)-4);
     const flags=byte(), theme=flags&3, format=(flags>>2)&3;
-    check(theme<3 && format<3 && flags<32);
+    check(theme<3 && format<3 && (flags&96)!==96);
+    const legacyLegs=flags&64 ? byte() : flags&32 ? 0 : null;
     const fraction=format===2 ? data.getFloat64(pos,true) :
       format===1 ? data.getUint16(pos,true)/10000 : 0;
     pos+=format===2 ? 8 : format===1 ? 2 : 0;
     check(fraction>=0 && fraction<1);
+    const aimCount=flags&128 ? byte() : 0;
+    check(aimCount<=16 && pos+20*aimCount<=end);
+    const aims=Array.from({length:aimCount},()=>{
+      const key=data.getUint32(pos,true);
+      const u=data.getFloat32(pos+4,true),v=data.getFloat32(pos+8,true);
+      const phase=data.getFloat64(pos+12,true);
+      check(Math.hypot(u,v)<=32 && phase>=0 && phase<1);
+      pos+=20;
+      return {at:BigInt(key>>>1),u,v,phase,sign:key&1 ? 1 : -1};
+    });
     const count=flags&16 ? byte() : 0;
     check(count<=40);
     const jumps=Array.from({length:count},variable);
@@ -124,14 +150,24 @@ const Position = ((orbit,pilot,sights,director) => {
       route=sights.aim(anchor,kinds[(origin>>10)&3]);
       check(route && director.plan(route,anchor,seed));
     }
-    const zoom=new pilot.Camera(route,tail);
+    check(legacyLegs===null || legacyLegs<=turns.length);
+    const zoom=new pilot.Camera(route,tail,legacyLegs ?? turns.length);
     zoom.replay=turns.reverse();
+    function advance(steps) {
+      for (let i=0; i<=steps; i++) {
+        if (i) zoom.double();
+        while (aims.length && aims[0].at===zoom.depth) {
+          const {u,v,phase,sign}=aims.shift();
+          check(zoom.aim(u,v,phase,sign));
+        }
+      }
+    }
     for (const j of jumps) {
-      for (let i=0; i<(j>>1); i++) zoom.double();
+      advance(j>>1);
       zoom.jump(j&1 ? 1000000 : 4096,true);
     }
-    for (let i=0; i<last; i++) zoom.double();
-    check(zoom.replay.length===0);
+    advance(last);
+    check(!aims.length && zoom.replay.length===0);
     delete zoom.replay;
     return {zoom,fraction,rate,theme};
   }
@@ -165,9 +201,13 @@ const Position = ((orbit,pilot,sights,director) => {
     s.center.forEach(number);
     if (z.depth<=96n) z.initial.forEach(number);
     if (z.skipped!==1n) for (const key of fields) number(z[key]);
-    const age=z.pan ? Number(z.depth-z.pan.start) : 4;
-    data.push(Math.min(age,4));
-    if (age<4) { number(z.pan.u); number(z.pan.v); }
+    // 0..3 retain the original four-octave movement, 4 means centred.
+    const age=z.pan ? Number(z.depth-z.pan.start) : Infinity;
+    if (z.pan?.legacy && age<4) {
+      data.push(age); number(z.pan.u); number(z.pan.v);
+    } else if (z.pan && !z.pan.legacy && age<=pilot.turnLength) {
+      data.push(5+age); number(z.pan.u); number(z.pan.v); number(z.pan.phase ?? 0);
+    } else data.push(4);
     const {remaining,sign}=s.landing;
     data.push(Math.min(remaining,255),sign===1 ? 1 : 0);
     if (remaining>=255) uint(BigInt(remaining));
@@ -197,10 +237,10 @@ const Position = ((orbit,pilot,sights,director) => {
       } while (b>=128);
       return n;
     };
-    const number=()=>{
+    const number=(limit=4)=>{
       const x=data.getFloat64(pos,true);
       pos+=8;
-      check(Number.isFinite(x) && Math.abs(x)<=4);
+      check(Number.isFinite(x) && Math.abs(x)<=limit);
       return x;
     };
     const pair=()=>[number(),number()];
@@ -222,8 +262,12 @@ const Position = ((orbit,pilot,sights,director) => {
       check(Math.hypot(z.ax,z.ay)>1e-8 && Math.hypot(z.ax,z.ay)<.005);
     }
     const age=byte();
-    check(age<=4);
-    z.pan=age<4 ? {start:z.depth-BigInt(age),u:number(),v:number()} : null;
+    check(age<=5+pilot.turnLength);
+    z.pan=age<4 ? {start:z.depth-BigInt(age),u:number(),v:number(),legacy:true} : null;
+    if (age>=5) {
+      z.pan={start:z.depth-BigInt(age-5),u:number(16),v:number(16),phase:number()};
+      check(z.pan.phase>=0 && z.pan.phase<1);
+    }
     z.choice=z.plan=null;
     const [cx,cy]=center;
     check(Math.hypot(cx,cy)<=2.001);

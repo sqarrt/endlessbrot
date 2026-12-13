@@ -10,6 +10,23 @@ body {
   --spectrum: #1265ad, #74ebf0, #ffc665, #be3923;
 }
 canvas { width: 100vw; height: 100vh; display: block; touch-action: manipulation }
+body:not(.idle) canvas { cursor: crosshair }
+#target {
+  position: fixed;
+  pointer-events: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 5px #000b, inset 0 0 5px #000b;
+  transform: translate(-50%,-50%);
+  animation: focus-target 1.6s ease-out forwards;
+}
+@keyframes focus-target {
+  from { transform: translate(-50%,-50%) scale(1.7); }
+  20%, 65% { opacity: 1; transform: translate(-50%,-50%); }
+  to { opacity: 0; }
+}
 body[data-theme="1"] { --accent: #f8bce6; --spectrum: #6124ba, #dc7ee7, #ffab6d, #c82c69 }
 body[data-theme="2"] { --accent: #c8effc; --spectrum: #0e475a, #71b1ca, #fffbf6 }
 header, nav {

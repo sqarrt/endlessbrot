@@ -146,6 +146,22 @@ async function run() {
     await friend.waitForFunction(()=>!playing && zoom.depth===9n && motion.fraction===.25);
     assert.deepEqual(await pixels(friend),saved);
     console.log("First frame paused at 2^9.25, query and fragment match. Invalid links stay stopped.");
+    await friend.mouse.click(351,252);
+    await friend.waitForFunction(()=>zoom.pan?.phase===.25,null,{timeout:3000});
+    assert.equal(await friend.evaluate(()=>playing),false);
+    assert.ok(await friend.evaluate(()=>Math.abs(zoom.pan.u+.5)<.004));
+    const manual=await pixels(friend);
+    await friend.locator("#share").click();
+    const clicked=await friend.evaluate(()=>window.copied);
+    await friend.goto(clicked);
+    assert.deepEqual(await pixels(friend),manual);
+    await friend.keyboard.press("Space");
+    await friend.waitForFunction(()=>zoom.choice && motion.fraction>.26);
+    await friend.keyboard.press("Space");
+    const count=await friend.evaluate(()=>zoom.tour.aims.length);
+    await friend.mouse.dblclick(351,252);
+    await friend.waitForTimeout(360);
+    assert.equal(await friend.evaluate(()=>zoom.tour.aims.length),count);
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

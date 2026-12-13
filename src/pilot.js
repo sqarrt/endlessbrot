@@ -6,6 +6,19 @@ function createPilot(orbit) {
   const {inverse, generator, blockHash} = orbit;
   const clamp = x => Math.min(1,Math.max(0,x));
 
+  const turnLength=40;
+  // Screen-space motion keeps the selected point in view across 2^40.
+  function panWeight(t,legacy=false) {
+    const v=clamp(t/(legacy ? 4 : turnLength));
+    const k=1-v*v*(3-2*v);
+    return legacy ? (1+1.6*t)*Math.exp((Math.LN2-1.6)*t)*k : k;
+  }
+
+  function duration(arrival,stay,legacy=false,initial=false) {
+    if (legacy) return stay ? 10 : Math.max(initial ? 18 : 16,arrival+3);
+    return stay ? turnLength : Math.max(turnLength,arrival+3);
+  }
+
   // The coordinate of a selected grid cell is all that a bookmark needs
   // for a turn. Reconstruction doesn't depend on re-ranking the other cells.
   function gridOrigin(random) {
@@ -135,7 +148,7 @@ function createPilot(orbit) {
 
   // Newton iteration in the *local* coordinate; even at depth 1,000,000
   // the derivative used in the solve is of ordinary floating-point size.
-  function target(q,u,v,path,sign) {
+  function target(q,u,v,path,sign,manual=false) {
     const u0=u, v0=v;
     for (let pass=0; pass<10; pass++) {
       const p=shift(q,u,v);
@@ -153,22 +166,23 @@ function createPilot(orbit) {
         return {p,u,v,points,sign};
       }
       u+=du; v+=dv;
-      if (!((u-u0)**2+(v-v0)**2<.24 && u*u+v*v<1.1)) break;
+      if (!((u-u0)**2+(v-v0)**2<.24 && (manual || u*u+v*v<1.1))) break;
     }
   }
 
   // Inspect a neighbourhood using a low-resolution distance field. Reward
   // structure in several directions, contrast and balanced negative space.
   // No named motif, colour or target order is part of the score.
-  function inspect(q,scale) {
-    const w=15, h=9;
+  function inspect(q,scale,fine=false) {
+    const w=fine ? 33 : 15, h=fine ? 21 : 9;
+    const dx=3.458/(w-1), dy=1.976/(h-1);
     const values=new Float32Array(w*h), sectors=new Float32Array(9);
     let sum=0, sum2=0, dark=0, xx=0, yy=0, xy=0, edge=0, bends=0;
     for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
-      const d=distance(q,(i-7)*.247*scale,(j-4)*.247*scale,360)/scale;
+      const d=distance(q,(i-(w-1)/2)*dx*scale,(j-(h-1)/2)*dy*scale,360)/scale;
       const a=1/(1+12*d), k=i+w*j;
       values[k]=a;
-      sectors[Math.floor(i/5)+3*Math.floor(j/3)]+=a;
+      sectors[Math.floor(3*i/w)+3*Math.floor(3*j/h)]+=a;
       sum+=a; sum2+=a*a;
       if (d<.0018) dark++;
     }
@@ -185,9 +199,10 @@ function createPilot(orbit) {
     const variety=1-Math.hypot(xx-yy,2*xy)/(xx+yy+.00001);
     const balance=1-clamp(Math.abs(mean-.47)*2);
     const clarity=clamp((.59-dark/(w*h))*2.7)*clamp(contrast*4.9);
-    const score=clarity*(.28*balance+.24*variety+.22*clamp(edge/43)
-      +.15*clamp(bends/27)+.11*clamp(contrast*3.7));
-    const signature=Array.from(sectors,s=>Math.round(s*255/15));
+    const density=91/((w-2)*(h-2));
+    const score=clarity*(.28*balance+.24*variety+.22*clamp(edge*density/43)
+      +.15*clamp(bends*density/27)+.11*clamp(contrast*3.7));
+    const signature=Array.from(sectors,s=>Math.round(s*255/(w*h/9)));
     signature.push(Math.round(variety*255),Math.round(255*dark/(w*h)));
     return {score,signature};
   }
@@ -231,13 +246,20 @@ function createPilot(orbit) {
   function approach(view,depth,memory) {
     const z=preview(view,depth);
     const arrival=arrivalTime(view.p,view.points);
-    const hold=view.stay ? 10 : Math.max(16,arrival+3);
+    const hold=duration(arrival,view.stay);
     let total=0, low=1, variation=0, previous=null, end=0;
     const samples=14;
     for (let i=1,d=0; i<=samples; i++) {
       const at=Math.round(i*hold/samples);
       while (d<at) { z.double(); d++; }
-      const {score,signature}=inspect(chart(z),1);
+      // Check whether structure survives at finer resolution across the
+      // destination. No preference for any particular motif or symmetry.
+      const k=view.stay ? 0 : panWeight(at);
+      const q=k ? shift(chart(z),-view.u*k,-view.v*k) : chart(z);
+      const coarse=inspect(q,1);
+      const fine=i>samples-5 ? inspect(q,1,true) : coarse;
+      const score=.4*coarse.score+.6*fine.score;
+      const signature=fine.signature;
       total+=score;
       if (i>samples-3) end+=score;
       low=Math.min(low,score);
@@ -250,7 +272,7 @@ function createPilot(orbit) {
     return {merit,hold,signature:previous,arrival};
   }
 
-  function replayTurn(q,seed,depth,code) {
+  function replayTurn(q,seed,depth,code,legacy) {
     let view;
     if (code===0) {
       view={p:q,points:[[q.x,q.y]],stay:true};
@@ -265,9 +287,9 @@ function createPilot(orbit) {
       view.cell=cell;
     }
     const z=preview(view,depth);
-    view.hold=view.stay ? 10 : Math.max(16,arrivalTime(view.p,view.points)+3);
+    view.hold=duration(arrivalTime(view.p,view.points),view.stay,legacy);
     for (let i=0; i<view.hold; i++) z.double();
-    view.signature=inspect(chart(z),1).signature;
+    view.signature=inspect(chart(z),1,true).signature;
     return view;
   }
 
@@ -290,7 +312,7 @@ function createPilot(orbit) {
       const radius=Math.hypot(view.u,view.v);
       if (radius>1.02 || (q.repeating && radius<.06)) continue;
       const rating=approach(view,depth,memory);
-      const merit=rating.merit-.11*radius*radius+.024*random();
+      const merit=rating.merit-.19*radius*radius-.06*radius+.012*random();
       if (merit>highest) { highest=merit; best={...view,...rating,cell}; }
       yield;
     }
@@ -341,14 +363,42 @@ function createPilot(orbit) {
     }
   }
 
+  // A finite pixel may cover an escaping point or an interior. Search
+  // outwards for the closest stable branch, never a distant substitute.
+  function resolveAim(q,x,y,sign) {
+    const path=trace(q,x,y,65536);
+    return path && target(q,x,y,path,sign,true);
+  }
+
+  function near(q,x,y,scale) {
+    let best, error=.08*scale;
+    for (const r of [0,.001,.004,.012,.03,.05,.075]) {
+      if (best && r*scale>2*error) break;
+      const count=r ? 16 : 1;
+      for (let i=0;i<count;i++) {
+        const a=i*2*Math.PI/count;
+        const u=Math.fround(x+r*scale*Math.cos(a));
+        const v=Math.fround(y+r*scale*Math.sin(a));
+        for (const sign of [-1,1]) {
+          const view=resolveAim(q,u,v,sign);
+          if (!view) continue;
+          const d=Math.hypot(view.u-x,view.v-y);
+          if (!(d<error) || arrivalTime(view.p,view.points)>200) continue;
+          best={view,u,v,sign}; error=d;
+        }
+      }
+    }
+    return best;
+  }
+
   class Camera extends orbit.Zoom {
-    constructor(route,tail=512) {
+    constructor(route,tail=512,legacyLegs=0) {
       super(route,tail);
       // Start with a finite preperiodic reference as well. This makes every
       // frame self contained, even if it is shared before the first turn.
       const start=initialTarget(this,route);
       if (!start) throw new Error("Не удалось построить начальную орбиту");
-      this.nextTurn=BigInt(Math.max(18,arrivalTime(start.p,start.points)+3));
+      this.nextTurn=BigInt(duration(arrivalTime(start.p,start.points),false,legacyLegs>0,true));
       this.stream.steer([start.p.cx,start.p.cy],start.points,start.sign,this.skipped);
       this.initial=this.stream.center.slice();
       this.seed=route.seed;
@@ -356,23 +406,47 @@ function createPilot(orbit) {
       this.pan=null;
       this.plan=null;
       this.choice=null;
-      this.tour={turns:[],jumps:[]};
+      this.tour={turns:[],jumps:[],aims:[],legacyLegs};
     }
 
-    // Both ends have zero camera velocity in the parameter plane. Expressing
-    // the offset in current screen units avoids huge powers of two.
     offset(fraction) {
       const factor=this.dc*2**-fraction;
       let x=(-.735-this.initial[0])*factor, y=-this.initial[1]*factor;
       if (this.pan) {
-        const t=Number(this.depth-this.pan.start)+fraction;
-        if (t<4) {
-          const v=clamp(t/4);
-          const k=(1+1.6*t)*Math.exp((Math.LN2-1.6)*t)*(1-v*v*(3-2*v));
-          x-=this.pan.u*k; y-=this.pan.v*k;
+        const {start,phase=0,legacy,u,v}=this.pan;
+        const t=Number(this.depth-start)+fraction-phase;
+        if (t<(legacy ? 4 : turnLength)) {
+          const k=panWeight(t,legacy);
+          x-=u*k; y-=v*k;
         }
       }
       return [x,y];
+    }
+
+    // x,y are local chart coordinates at this integer depth. Retain the
+    // old screen centre even when interrupting another fractional pan.
+    aim(x,y,phase,sign=0) {
+      const q=chart(this);
+      const hit=sign ? {view:resolveAim(q,x,y,sign),u:x,v:y,sign}
+                     : near(q,x,y,2**-phase);
+      if (!hit?.view) return false;
+      const {view}=hit;
+      const [ox,oy]=this.offset(phase);
+      const u=view.u*2**phase-ox, v=view.v*2**phase-oy;
+      if (Math.hypot(u,v)>16) return false;
+      const arrival=arrivalTime(view.p,view.points);
+      if (!(arrival<=200)) return false;
+      this.initial=[-.735,0];
+      this.turn(view);
+      this.pan={start:this.depth,phase,u,v};
+      this.plan=this.choice=null;
+      this.nextTurn=this.depth+BigInt(Math.max(Math.ceil(turnLength+phase),
+        arrival+3));
+      if (this.tour) {
+        this.tour.aims.push({at:this.depth,u:hit.u,v:hit.v,phase,sign:hit.sign});
+        if (this.tour.aims.length>16) this.tour=null;
+      }
+      return true;
     }
 
     scout(budget=1.5) {
@@ -410,7 +484,8 @@ function createPilot(orbit) {
       if (this.replay) {
         const code=this.replay.pop();
         if (code===undefined) throw new Error("В ссылке пропущен поворот");
-        this.choice=replayTurn(chart(this),this.seed,this.depth,code);
+        const legacy=this.tour.turns.length+1<this.tour.legacyLegs;
+        this.choice=replayTurn(chart(this),this.seed,this.depth,code,legacy);
       } else {
         this.scout(Infinity);
       }
@@ -419,7 +494,10 @@ function createPilot(orbit) {
         this.tour.turns.push(v.stay ? 0 : v.cell+(v.sign>0 ? 1024 : 0));
         if (this.tour.turns.length>180) this.tour=null;
       }
-      if (!this.choice.stay) this.turn(this.choice);
+      if (!this.choice.stay) {
+        this.turn(this.choice);
+        if (this.replay && this.tour.turns.length<=this.tour.legacyLegs) this.pan.legacy=true;
+      }
       this.memory.push(this.choice.signature);
       if (this.memory.length>5) this.memory.shift();
       this.nextTurn=this.depth+BigInt(this.choice.hold);
@@ -454,7 +532,7 @@ function createPilot(orbit) {
     return result.value;
   }
 
-  return {Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+  return {turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
 }
 const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;

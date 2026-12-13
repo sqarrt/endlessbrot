@@ -23,12 +23,12 @@ test("turns preserve the camera centre and local orbit, even below double precis
       const oldN=z.skipped;
       z.scout(Infinity);
       const {arrival,hold}=z.choice;
-      if (!z.choice.stay) assert.equal(hold,Math.max(16,arrival+3));
+      if (!z.choice.stay) assert.equal(hold,Math.max(40,arrival+3));
       assert.equal(z.stream.landing.remaining,0,"no steering before arrival");
       z.double();
       assert.equal(z.nextTurn-z.depth,BigInt(hold));
       if (!z.pan || z.pan.start!==z.depth) continue;
-      assert.ok(d-lastTurn>=16);
+      assert.ok(d-lastTurn>=40);
       lastTurn=d;
       turns++;
       const after=z.offset(0);
@@ -42,8 +42,12 @@ test("turns preserve the camera centre and local orbit, even below double precis
       }
       const q=Pilot.chart(z);
       assert.ok(Math.hypot(q.x-x,q.y-y)<1e-9,"orbit match at "+d);
-      const future=z.offset(4);
-      assert.ok(Math.hypot(...future)<.004);
+      for (const t of [4,10,20,30,39,40]) {
+        const v=t/40, k=1-v*v*(3-2*v);
+        const point=z.offset(t);
+        assert.ok(Math.abs(point[0]+u*k)<1e-8);
+        assert.ok(Math.abs(point[1]+z.pan.v*k)<1e-8);
+      }
     }
     assert.ok(turns>=3 && moved>=2);
   }
@@ -97,7 +101,7 @@ test("bad bookmarks and unsupported versions are rejected",()=>{
   }
 });
 
-test("a turn finishes every branch, then keeps the exact centre for another 8x",()=>{
+test("each automatic leg lasts at least 40 doublings and completes its branch",()=>{
   for (const seed of [1,2,9,11,101]) {
     const z=new Pilot.Camera(Director.pick(seed));
     for (let leg=0; leg<5; leg++) {
@@ -116,7 +120,7 @@ test("a turn finishes every branch, then keeps the exact centre for another 8x",
       }
       z.double();
       assert.ok(z.nextTurn>end);
-      if (z.pan!==old) assert.ok(end-at>=10n);
+      if (z.pan!==old) assert.ok(end-at>=40n);
     }
   }
 });
@@ -155,4 +159,61 @@ test("short bookmarks cover free starts, chunked skips, exact timing and further
   for (let i=0;i<40;i++) { z.double(); friend.double(); }
   assert.equal(Position.encode(z,0,.0625,0),Position.encode(friend,0,.0625,0));
   assert.deepEqual(Pilot.chart(z),Pilot.chart(friend));
+});
+
+test("an old four-turn flight keeps its frame and can extend with long turns",()=>{
+  const link="#2Lh2ev-0yBMQJad05h2ZQApN8";
+  const z=Position.decode(link).zoom;
+  assert.equal(z.skipped,753n);
+  assert.equal(z.depth,105n);
+  assert.ok(Math.abs(z.ax+.00006325215403100348)<1e-14);
+  assert.equal(Position.encode(z,.25,.5,0),link);
+  for (let i=0;i<52;i++) z.double();
+  const copy=Position.decode(Position.encode(z,.25,.5,0)).zoom;
+  assert.deepEqual(copy.offset(.25),z.offset(.25));
+  assert.deepEqual(rows(copy),rows(z));
+});
+
+test("click preserves centre, pans for 40 doublings, then hands back to the planner",()=>{
+  const z=Position.decode("#2ajHFQ1o7BMQJCfHo").zoom;
+  z.scout(Infinity);
+  const phase=.25, [ox,oy]=z.offset(phase);
+  const before=Pilot.shift(Pilot.chart(z),ox*2**-phase,oy*2**-phase);
+  assert.ok(z.aim((ox-.5)*2**-phase,oy*2**-phase,phase));
+  assert.equal(z.choice,null);
+  const [x,y]=z.offset(phase);
+  const after=Pilot.shift(Pilot.chart(z),x*2**-phase,y*2**-phase);
+  assert.ok(Math.hypot(before.x-after.x,before.y-after.y)<1e-10);
+  assert.ok(Math.hypot(x-.5,y)<.001);
+  const pan=z.pan;
+  for (let i=1;i<=40;i++) {
+    z.double();
+    assert.equal(z.pan,pan);
+    const v=i/40;
+    assert.ok(Math.abs(z.offset(phase)[0]-x*(1-v*v*(3-2*v)))<1e-12);
+  }
+  assert.equal(z.stream.landing.remaining,0);
+  z.double();
+  assert.ok(z.nextTurn>z.depth);
+  assert.equal(z.tour.turns.length,1);
+});
+
+test("manual corrections survive a jump, another click and continued sharing",()=>{
+  const z=Position.decode("#2ajHFQ1o7BMQJCfHo").zoom;
+  const phase=.25;
+  for(const n of [0,4096]) {
+    if(n) z.jump(n,true);
+    const [x,y]=z.offset(phase);
+    assert.ok(z.aim((x+(n ? 0 : -.5))*2**-phase,y*2**-phase,phase));
+    const code=Position.encode(z,phase,1,1);
+    const copy=Position.decode(code).zoom;
+    assert.deepEqual(copy.offset(phase),z.offset(phase));
+    assert.deepEqual(copy.tour,z.tour);
+    assert.deepEqual(rows(copy),rows(z));
+    assert.equal(Position.encode(copy,phase,1,1),code);
+  }
+  for(let i=0;i<55;i++) z.double();
+  const copy=Position.decode(Position.encode(z,phase,1,1)).zoom;
+  assert.deepEqual(copy.offset(phase),z.offset(phase));
+  assert.deepEqual(rows(copy),rows(z));
 });
