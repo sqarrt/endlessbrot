@@ -4,7 +4,7 @@ const canvas = document.querySelector("canvas");
 const controls = document.querySelector("nav");
 const routeHistory = [];
 const motion = new Motion();
-const tail = 512;
+const tail = Pilot.renderTail;
 let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
@@ -69,7 +69,7 @@ function newRoute() {
 
 // The same planner runs in a blob worker even in the standalone file.
 // A seek, restart or synchronous turn invalidates the outstanding prediction.
-let scoutWorker, pending, serial = 0;
+let scoutWorker, pending, forecast, serial = 0;
 function disableWorker() {
   scoutWorker?.terminate();
   scoutWorker = null;
@@ -82,13 +82,20 @@ function scoutAhead() {
     const code = [
       createOrbit.toString(), createPilot.toString(),
       "const pilot=createPilot(createOrbit());",
-      "onmessage=({data})=>postMessage({id:data.id,choice:pilot.study(data)});"
+      "onmessage=({data})=>postMessage(data.predictMask ?",
+      "  {id:data.id,mask:pilot.interiorMask(data.q)} : {id:data.id,choice:pilot.study(data)});"
     ].join("\n");
     const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
     try {
       scoutWorker = new Worker(url);
       scoutWorker.onerror = disableWorker;
       scoutWorker.onmessage = ({data}) => {
+        if ("mask" in data) {
+          if (forecast?.id===data.id && forecast.camera===zoom && !jumping) {
+            renderer.forecast={...forecast,mask:data.mask};
+          }
+          return;
+        }
         if (pending?.id !== data.id) return;
         if (pending.camera === zoom && pending.depth === zoom.nextTurn && !jumping) {
           zoom.choice = data.choice;
@@ -107,6 +114,16 @@ function scoutAhead() {
   const q = Pilot.predict(zoom, Number(depth - zoom.depth));
   pending = {camera:zoom, depth, id:++serial};
   scoutWorker.postMessage({id:serial, q, seed:zoom.seed, depth, memory:zoom.memory});
+}
+
+// Project one doubling ahead only while the same reference is valid.
+// The renderer computes the same mask locally after seeks or late replies.
+function forecastMask() {
+  const depth=zoom.depth+1n, revision=zoom.stream.revision;
+  if (!scoutWorker || depth>=zoom.nextTurn) return;
+  if (forecast?.camera===zoom && forecast.depth===depth && forecast.revision===revision) return;
+  forecast={camera:zoom,depth,revision,id:++serial};
+  scoutWorker.postMessage({id:serial,predictMask:true,q:Pilot.predict(zoom,1)});
 }
 
 function frame(now) {
@@ -131,6 +148,7 @@ function frame(now) {
   motion.step(zoom, now);
   scoutAhead();
   paint();
+  forecastMask();
   request = requestAnimationFrame(frame);
 }
 

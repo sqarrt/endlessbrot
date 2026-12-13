@@ -6,7 +6,7 @@ const Position = ((orbit,pilot,sights,director) => {
   const kinds=["spiral","crown","island","lace"];
   const axes=[[1,0],[0,1],[-1,0],[0,-1]];
   const fields=["ax","ay","bx","by","tx","ty"];
-  const tail=512;
+  const oldTail=512;
 
   function check(valid) {
     if (!valid) throw new Error("Ссылка повреждена или устарела");
@@ -151,7 +151,7 @@ const Position = ((orbit,pilot,sights,director) => {
       check(route && director.plan(route,anchor,seed));
     }
     check(legacyLegs===null || legacyLegs<=turns.length);
-    const zoom=new pilot.Camera(route,tail,legacyLegs ?? turns.length);
+    const zoom=new pilot.Camera(route,pilot.renderTail,legacyLegs ?? turns.length);
     zoom.replay=turns.reverse();
     function advance(steps) {
       for (let i=0; i<=steps; i++) {
@@ -194,9 +194,13 @@ const Position = ((orbit,pilot,sights,director) => {
         data.push(b);
       }
     };
-    const s=z.stream;
+    const s=z.stream, tail=s.tail;
     uint(z.depth); uint(z.skipped); uint(BigInt(z.seed>>>0));
-    data.push(theme,4+Math.log2(rate),Number(z.nextTurn-z.depth));
+    // The top two bits describe extended orbit data and the fractional
+    // iteration ramp. Keep the original layout for old, shallow snapshots.
+    const extended=tail>oldTail && z.skipped>BigInt(oldTail);
+    data.push(theme|(extended?128:0)|(z.gained?64:0),4+Math.log2(rate),Number(z.nextTurn-z.depth));
+    if (z.gained) uint(BigInt(z.gained));
     number(fraction);
     s.center.forEach(number);
     if (z.depth<=96n) z.initial.forEach(number);
@@ -247,7 +251,12 @@ const Position = ((orbit,pilot,sights,director) => {
     const z=Object.create(pilot.Camera.prototype);
     z.depth=uint(); z.skipped=uint(); z.seed=Number(uint());
     check(z.skipped>=1n && z.seed<=0xffffffff);
-    const theme=byte(), speed=byte(), ahead=byte(), fraction=number();
+    const flags=byte(), theme=flags&63, speed=byte(), ahead=byte();
+    z.gained=flags&64 ? Number(uint()) : 0;
+    check(z.gained<=Number(z.skipped) && Number.isSafeInteger(z.gained));
+    const fraction=number();
+    // Legacy deep snapshots only contain 512 critical orbit entries.
+    const tail=(flags&128) || z.skipped<=BigInt(oldTail) ? pilot.renderTail : oldTail;
     check(theme<3 && speed<=7 && ahead>=1 && fraction>=0 && fraction<1);
     z.nextTurn=z.depth+BigInt(ahead);
     const center=pair();

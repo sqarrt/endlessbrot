@@ -1137,6 +1137,7 @@ function createPilot(orbit) {
   const {inverse, generator, blockHash} = orbit;
   const clamp = x => Math.min(1,Math.max(0,x));
 
+  const renderTail=1024;
   const turnLength=40;
   // Screen-space motion keeps the selected point in view across 2^40.
   function panWeight(t,legacy=false) {
@@ -1194,6 +1195,41 @@ function createPilot(orbit) {
       y=2*x*y+cy; x=nx;
     }
     return 0;
+  }
+
+  // Enclose a whole square in a disk of radius r. Write the orbit as
+  // z + D*w + E for |w|<=1. Squaring gives the next remainder bound
+  // 2|z||E| + (|D|+|E|)^2. Only skip tiles bounded for the full horizon.
+  const maskSize=128;
+  function bounded(p,r) {
+    let {x,y,cx,cy}=p;
+    let dx=r*p.ax,dy=r*p.ay;
+    let err=r*r*(Math.hypot(p.bx,p.by)+r*Math.hypot(p.tx,p.ty));
+    for (let i=0;i<renderTail;i++) {
+      const m=Math.sqrt(x*x+y*y), radius=Math.sqrt(dx*dx+dy*dy)+err;
+      if (!(m+radius<2.1)) return false;
+      err=2*m*err+radius*radius+1e-14;
+      const nx=x*x-y*y+cx, nd=2*(x*dx-y*dy)+r*p.dc;
+      dy=2*(x*dy+y*dx); dx=nd;
+      y=2*x*y+cy; x=nx;
+    }
+    return true;
+  }
+
+  function interiorMask(q) {
+    // A sparse survey can only disable the shortcut, never classify a tile.
+    let hits=0;
+    for (let y=-4;y<=4;y++) for (let x=-4;x<=4;x++) {
+      if (distance(q,x*.4,y*.3,renderTail)===0) hits++;
+    }
+    if (hits<2) return null;
+    const mask=new Uint8Array(maskSize*maskSize);
+    const step=5/maskSize;
+    for (let j=0;j<maskSize;j++) for (let i=0;i<maskSize;i++) {
+      const p=shift(q,(i+.5)*step-2.5,(j+.5)*step-2.5);
+      if (bounded(p,.71*step)) mask[i+j*maskSize]=255;
+    }
+    return mask;
   }
 
   // Pick well-spaced regions that contain detail at more than one scale.
@@ -1625,7 +1661,7 @@ function createPilot(orbit) {
   }
 
   class Camera extends orbit.Zoom {
-    constructor(route,tail=512,legacyLegs=0) {
+    constructor(route,tail=renderTail,legacyLegs=0) {
       super(route,tail);
       // Start with a finite preperiodic reference as well. This makes every
       // frame self contained, even if it is shared before the first turn.
@@ -1635,6 +1671,7 @@ function createPilot(orbit) {
       this.stream.steer([start.p.cx,start.p.cy],start.points,start.sign,this.skipped);
       this.initial=this.stream.center.slice();
       this.seed=route.seed;
+      this.gained=0;
       this.memory=[];
       this.pan=null;
       this.plan=null;
@@ -1707,7 +1744,11 @@ function createPilot(orbit) {
     }
 
     double() {
+      const previous=this.skipped;
       super.double();
+      // Keep the absolute escape horizon continuous as the common
+      // prefix advances. Only this small local difference goes to WebGL.
+      this.gained=Number(this.skipped-previous);
       if (this.depth<this.nextTurn) return;
       if (this.stream.landing.remaining>0) {
         this.plan=this.choice=null;
@@ -1765,7 +1806,7 @@ function createPilot(orbit) {
     return result.value;
   }
 
-  return {cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+  return {maskSize,interiorMask,renderTail,cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
 }
 const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;
@@ -1780,7 +1821,7 @@ const Position = ((orbit,pilot,sights,director) => {
   const kinds=["spiral","crown","island","lace"];
   const axes=[[1,0],[0,1],[-1,0],[0,-1]];
   const fields=["ax","ay","bx","by","tx","ty"];
-  const tail=512;
+  const oldTail=512;
 
   function check(valid) {
     if (!valid) throw new Error("Ссылка повреждена или устарела");
@@ -1925,7 +1966,7 @@ const Position = ((orbit,pilot,sights,director) => {
       check(route && director.plan(route,anchor,seed));
     }
     check(legacyLegs===null || legacyLegs<=turns.length);
-    const zoom=new pilot.Camera(route,tail,legacyLegs ?? turns.length);
+    const zoom=new pilot.Camera(route,pilot.renderTail,legacyLegs ?? turns.length);
     zoom.replay=turns.reverse();
     function advance(steps) {
       for (let i=0; i<=steps; i++) {
@@ -1968,9 +2009,13 @@ const Position = ((orbit,pilot,sights,director) => {
         data.push(b);
       }
     };
-    const s=z.stream;
+    const s=z.stream, tail=s.tail;
     uint(z.depth); uint(z.skipped); uint(BigInt(z.seed>>>0));
-    data.push(theme,4+Math.log2(rate),Number(z.nextTurn-z.depth));
+    // The top two bits describe extended orbit data and the fractional
+    // iteration ramp. Keep the original layout for old, shallow snapshots.
+    const extended=tail>oldTail && z.skipped>BigInt(oldTail);
+    data.push(theme|(extended?128:0)|(z.gained?64:0),4+Math.log2(rate),Number(z.nextTurn-z.depth));
+    if (z.gained) uint(BigInt(z.gained));
     number(fraction);
     s.center.forEach(number);
     if (z.depth<=96n) z.initial.forEach(number);
@@ -2021,7 +2066,12 @@ const Position = ((orbit,pilot,sights,director) => {
     const z=Object.create(pilot.Camera.prototype);
     z.depth=uint(); z.skipped=uint(); z.seed=Number(uint());
     check(z.skipped>=1n && z.seed<=0xffffffff);
-    const theme=byte(), speed=byte(), ahead=byte(), fraction=number();
+    const flags=byte(), theme=flags&63, speed=byte(), ahead=byte();
+    z.gained=flags&64 ? Number(uint()) : 0;
+    check(z.gained<=Number(z.skipped) && Number.isSafeInteger(z.gained));
+    const fraction=number();
+    // Legacy deep snapshots only contain 512 critical orbit entries.
+    const tail=(flags&128) || z.skipped<=BigInt(oldTail) ? pilot.renderTail : oldTail;
     check(theme<3 && speed<=7 && ahead>=1 && fraction>=0 && fraction<1);
     z.nextTurn=z.depth+BigInt(ahead);
     const center=pair();
@@ -2279,7 +2329,7 @@ class FractalRenderer {
     gl.disable(gl.DITHER);
     this.u = {};
     for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
-                       "tail", "theme", "orbit", "first"]) {
+                       "mask", "masked", "tail", "horizon", "theme", "orbit", "first"]) {
       this.u[key] = gl.getUniformLocation(program, key);
     }
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -2287,7 +2337,26 @@ class FractalRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.uniform1i(this.u.orbit, 0);
-    gl.uniform1i(this.u.tail, tail);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, Pilot.maskSize, Pilot.maskSize);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.u.mask, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  updateMask(zoom) {
+    const {gl,u,forecast}=this;
+    const ready=forecast?.camera===zoom && forecast.depth===zoom.depth &&
+      forecast.revision===zoom.stream.revision;
+    const mask=ready ? forecast.mask : Pilot.interiorMask(Pilot.chart(zoom));
+    if (mask) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,Pilot.maskSize,Pilot.maskSize,gl.RED,gl.UNSIGNED_BYTE,mask);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.uniform1i(u.masked,!!mask);
   }
 
   draw(zoom, fraction, theme = 0) {
@@ -2305,8 +2374,13 @@ class FractalRenderer {
       this.revision = this.stream.revision;
       this.last = zoom.skipped;
       this.stream.rows(this.rows);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.tail + 1, 2, gl.RG, gl.FLOAT, this.rows);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stream.tail + 1, 2, gl.RG, gl.FLOAT, this.rows);
     }
+    // An escape at the same absolute iteration has identical brightness
+    // on either side of a doubling. Only newly reachable detail fades in.
+    const horizon=this.stream.tail-(zoom.gained || 0)*(1-fraction);
+    gl.uniform1i(u.tail, Math.max(0, Math.ceil(horizon)));
+    gl.uniform1f(u.horizon, horizon);
     const scale = 2 ** -fraction;
     const [cx, cy] = this.stream.center;
     const offset = zoom.offset ? zoom.offset(fraction) :
@@ -2316,6 +2390,7 @@ class FractalRenderer {
     // Between doublings only pan and fractional magnification change.
     if (this.camera !== zoom || this.depth !== zoom.depth ||
         this.chartRevision !== zoom.stream.revision) {
+      this.updateMask(zoom);
       this.camera = zoom;
       this.depth = zoom.depth;
       this.chartRevision = zoom.stream.revision;
@@ -2342,9 +2417,10 @@ class FractalRenderer {
   static fragment = `#version 300 es
   precision highp float;
   precision highp int;
-  uniform highp sampler2D orbit;
+  uniform highp sampler2D orbit, mask;
+  uniform bool masked;
   uniform vec2 size, a, b, t, offset;
-  uniform float scale, dc, phase;
+  uniform float scale, dc, phase, horizon;
   uniform int tail, theme;
   uniform bool first;
   out vec4 outColor;
@@ -2385,6 +2461,8 @@ class FractalRenderer {
   vec3 sampleSet(vec2 frag) {
     float pixel = 2. * max(1.30 / size.y, 1.62 / size.x);
     vec2 u = ((frag - size * .5) * pixel + offset) * scale;
+    if (masked && all(lessThan(abs(u),vec2(2.5))) &&
+        textureLod(mask,u*.2+.5,0.).r>.5) return ink;
     vec2 delta = mul(a + mul(b + mul(t, u), u), u);
     vec2 deriv = a + mul(2. * b + mul(3. * t, u), u);
     vec2 add = dc * u;
@@ -2446,7 +2524,8 @@ class FractalRenderer {
     // Keep a soft, palette-specific rim until those details resolve.
     float span = distance / pixel;
     vec3 rim = ink + .36 * palette(8.) * smoothstep(.005, .075, span);
-    return mix(rim, mix(ink, col, glow), smoothstep(.03, .65, span));
+    vec3 shaded = mix(rim, mix(ink, col, glow), smoothstep(.03, .65, span));
+    return mix(ink, shaded, smoothstep(0., 128., horizon - float(i)));
   }
 
   void main() {
@@ -2467,7 +2546,7 @@ const canvas = document.querySelector("canvas");
 const controls = document.querySelector("nav");
 const routeHistory = [];
 const motion = new Motion();
-const tail = 512;
+const tail = Pilot.renderTail;
 let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
@@ -2532,7 +2611,7 @@ function newRoute() {
 
 // The same planner runs in a blob worker even in the standalone file.
 // A seek, restart or synchronous turn invalidates the outstanding prediction.
-let scoutWorker, pending, serial = 0;
+let scoutWorker, pending, forecast, serial = 0;
 function disableWorker() {
   scoutWorker?.terminate();
   scoutWorker = null;
@@ -2545,13 +2624,20 @@ function scoutAhead() {
     const code = [
       createOrbit.toString(), createPilot.toString(),
       "const pilot=createPilot(createOrbit());",
-      "onmessage=({data})=>postMessage({id:data.id,choice:pilot.study(data)});"
+      "onmessage=({data})=>postMessage(data.predictMask ?",
+      "  {id:data.id,mask:pilot.interiorMask(data.q)} : {id:data.id,choice:pilot.study(data)});"
     ].join("\n");
     const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
     try {
       scoutWorker = new Worker(url);
       scoutWorker.onerror = disableWorker;
       scoutWorker.onmessage = ({data}) => {
+        if ("mask" in data) {
+          if (forecast?.id===data.id && forecast.camera===zoom && !jumping) {
+            renderer.forecast={...forecast,mask:data.mask};
+          }
+          return;
+        }
         if (pending?.id !== data.id) return;
         if (pending.camera === zoom && pending.depth === zoom.nextTurn && !jumping) {
           zoom.choice = data.choice;
@@ -2570,6 +2656,16 @@ function scoutAhead() {
   const q = Pilot.predict(zoom, Number(depth - zoom.depth));
   pending = {camera:zoom, depth, id:++serial};
   scoutWorker.postMessage({id:serial, q, seed:zoom.seed, depth, memory:zoom.memory});
+}
+
+// Project one doubling ahead only while the same reference is valid.
+// The renderer computes the same mask locally after seeks or late replies.
+function forecastMask() {
+  const depth=zoom.depth+1n, revision=zoom.stream.revision;
+  if (!scoutWorker || depth>=zoom.nextTurn) return;
+  if (forecast?.camera===zoom && forecast.depth===depth && forecast.revision===revision) return;
+  forecast={camera:zoom,depth,revision,id:++serial};
+  scoutWorker.postMessage({id:serial,predictMask:true,q:Pilot.predict(zoom,1)});
 }
 
 function frame(now) {
@@ -2594,6 +2690,7 @@ function frame(now) {
   motion.step(zoom, now);
   scoutAhead();
   paint();
+  forecastMask();
   request = requestAnimationFrame(frame);
 }
 

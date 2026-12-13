@@ -12,6 +12,30 @@ function rows(z) {
   return result;
 }
 
+test("the absolute iteration limit joins continuously, including after sharing",()=>{
+  const z=new Pilot.Camera(Director.pick(51,"island"));
+  for (let i=0;i<100;i++) {
+    const end=z.skipped+BigInt(z.stream.tail);
+    z.double();
+    assert.equal(z.skipped+BigInt(z.stream.tail-z.gained),end);
+    if (i===15) {
+      assert.equal(z.gained,2);
+      const copy=Position.decode(Position.encode(z,.375,.25,1)).zoom;
+      assert.equal(copy.gained,z.gained);
+    }
+  }
+  for (const tail of [512,1024]) {
+    const camera=new Pilot.Camera(Director.pick(11),tail);
+    camera.jump(4096,true);
+    camera.tour=null;
+    camera.gained=tail===512 ? 0 : 7;
+    const copy=Position.decode(Position.encode(camera,.375,.25,1)).zoom;
+    assert.equal(copy.gained,camera.gained);
+    assert.equal(copy.stream.tail,tail);
+    assert.deepEqual(rows(copy),rows(camera));
+  }
+});
+
 test("the planner penalizes repeated branches and cycles of different lengths",()=>{
   const cost=(pattern,next)=>Pilot.cycleCost(Array.from(pattern,c=>{
     const image=Array(11).fill(0);

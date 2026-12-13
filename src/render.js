@@ -30,7 +30,7 @@ class FractalRenderer {
     gl.disable(gl.DITHER);
     this.u = {};
     for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
-                       "tail", "theme", "orbit", "first"]) {
+                       "mask", "masked", "tail", "horizon", "theme", "orbit", "first"]) {
       this.u[key] = gl.getUniformLocation(program, key);
     }
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -38,7 +38,26 @@ class FractalRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.uniform1i(this.u.orbit, 0);
-    gl.uniform1i(this.u.tail, tail);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, Pilot.maskSize, Pilot.maskSize);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.u.mask, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  updateMask(zoom) {
+    const {gl,u,forecast}=this;
+    const ready=forecast?.camera===zoom && forecast.depth===zoom.depth &&
+      forecast.revision===zoom.stream.revision;
+    const mask=ready ? forecast.mask : Pilot.interiorMask(Pilot.chart(zoom));
+    if (mask) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,Pilot.maskSize,Pilot.maskSize,gl.RED,gl.UNSIGNED_BYTE,mask);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.uniform1i(u.masked,!!mask);
   }
 
   draw(zoom, fraction, theme = 0) {
@@ -56,8 +75,13 @@ class FractalRenderer {
       this.revision = this.stream.revision;
       this.last = zoom.skipped;
       this.stream.rows(this.rows);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.tail + 1, 2, gl.RG, gl.FLOAT, this.rows);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.stream.tail + 1, 2, gl.RG, gl.FLOAT, this.rows);
     }
+    // An escape at the same absolute iteration has identical brightness
+    // on either side of a doubling. Only newly reachable detail fades in.
+    const horizon=this.stream.tail-(zoom.gained || 0)*(1-fraction);
+    gl.uniform1i(u.tail, Math.max(0, Math.ceil(horizon)));
+    gl.uniform1f(u.horizon, horizon);
     const scale = 2 ** -fraction;
     const [cx, cy] = this.stream.center;
     const offset = zoom.offset ? zoom.offset(fraction) :
@@ -67,6 +91,7 @@ class FractalRenderer {
     // Between doublings only pan and fractional magnification change.
     if (this.camera !== zoom || this.depth !== zoom.depth ||
         this.chartRevision !== zoom.stream.revision) {
+      this.updateMask(zoom);
       this.camera = zoom;
       this.depth = zoom.depth;
       this.chartRevision = zoom.stream.revision;
@@ -93,9 +118,10 @@ class FractalRenderer {
   static fragment = `#version 300 es
   precision highp float;
   precision highp int;
-  uniform highp sampler2D orbit;
+  uniform highp sampler2D orbit, mask;
+  uniform bool masked;
   uniform vec2 size, a, b, t, offset;
-  uniform float scale, dc, phase;
+  uniform float scale, dc, phase, horizon;
   uniform int tail, theme;
   uniform bool first;
   out vec4 outColor;
@@ -136,6 +162,8 @@ class FractalRenderer {
   vec3 sampleSet(vec2 frag) {
     float pixel = 2. * max(1.30 / size.y, 1.62 / size.x);
     vec2 u = ((frag - size * .5) * pixel + offset) * scale;
+    if (masked && all(lessThan(abs(u),vec2(2.5))) &&
+        textureLod(mask,u*.2+.5,0.).r>.5) return ink;
     vec2 delta = mul(a + mul(b + mul(t, u), u), u);
     vec2 deriv = a + mul(2. * b + mul(3. * t, u), u);
     vec2 add = dc * u;
@@ -197,7 +225,8 @@ class FractalRenderer {
     // Keep a soft, palette-specific rim until those details resolve.
     float span = distance / pixel;
     vec3 rim = ink + .36 * palette(8.) * smoothstep(.005, .075, span);
-    return mix(rim, mix(ink, col, glow), smoothstep(.03, .65, span));
+    vec3 shaded = mix(rim, mix(ink, col, glow), smoothstep(.03, .65, span));
+    return mix(ink, shaded, smoothstep(0., 128., horizon - float(i)));
   }
 
   void main() {

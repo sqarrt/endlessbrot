@@ -70,6 +70,31 @@ async function run() {
         JSON.stringify(expected)===JSON.stringify(zoom.choice)];
     });
     assert.deepEqual(check,[896,504,true,true]);
+    await source.waitForFunction(()=>renderer.forecast?.depth===zoom.depth+1n);
+    // Same view on either side of the doubling which used to reveal a
+    // patch of late escapes. Check the optimized image against a full pass.
+    const transition=await source.evaluate(()=>{
+      const z=new Pilot.Camera(Director.pick(51,"island"));
+      while (z.depth<15n) z.double();
+      const {gl}=renderer;
+      function read(f,complete=false) {
+        if (complete) gl.uniform1i(renderer.u.masked,0);
+        renderer.draw(z,f,1);
+        const pixels=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      }
+      const a=read(1);
+      z.double();
+      const b=read(0), c=read(0,true);
+      let jumps=0, mismatch=0;
+      for (let i=0;i<a.length;i+=4) {
+        if (Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>24) jumps++;
+        if (b[i]!==c[i] || b[i+1]!==c[i+1] || b[i+2]!==c[i+2]) mismatch++;
+      }
+      return [z.gained,jumps,mismatch,gl.getError()];
+    });
+    assert.deepEqual(transition,[2,0,0,0]);
     const paused=await pixels(source);
     await source.evaluate(()=>{playing=true;});
     const moving=await pixels(source);

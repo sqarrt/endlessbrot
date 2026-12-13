@@ -6,6 +6,7 @@ function createPilot(orbit) {
   const {inverse, generator, blockHash} = orbit;
   const clamp = x => Math.min(1,Math.max(0,x));
 
+  const renderTail=1024;
   const turnLength=40;
   // Screen-space motion keeps the selected point in view across 2^40.
   function panWeight(t,legacy=false) {
@@ -63,6 +64,41 @@ function createPilot(orbit) {
       y=2*x*y+cy; x=nx;
     }
     return 0;
+  }
+
+  // Enclose a whole square in a disk of radius r. Write the orbit as
+  // z + D*w + E for |w|<=1. Squaring gives the next remainder bound
+  // 2|z||E| + (|D|+|E|)^2. Only skip tiles bounded for the full horizon.
+  const maskSize=128;
+  function bounded(p,r) {
+    let {x,y,cx,cy}=p;
+    let dx=r*p.ax,dy=r*p.ay;
+    let err=r*r*(Math.hypot(p.bx,p.by)+r*Math.hypot(p.tx,p.ty));
+    for (let i=0;i<renderTail;i++) {
+      const m=Math.sqrt(x*x+y*y), radius=Math.sqrt(dx*dx+dy*dy)+err;
+      if (!(m+radius<2.1)) return false;
+      err=2*m*err+radius*radius+1e-14;
+      const nx=x*x-y*y+cx, nd=2*(x*dx-y*dy)+r*p.dc;
+      dy=2*(x*dy+y*dx); dx=nd;
+      y=2*x*y+cy; x=nx;
+    }
+    return true;
+  }
+
+  function interiorMask(q) {
+    // A sparse survey can only disable the shortcut, never classify a tile.
+    let hits=0;
+    for (let y=-4;y<=4;y++) for (let x=-4;x<=4;x++) {
+      if (distance(q,x*.4,y*.3,renderTail)===0) hits++;
+    }
+    if (hits<2) return null;
+    const mask=new Uint8Array(maskSize*maskSize);
+    const step=5/maskSize;
+    for (let j=0;j<maskSize;j++) for (let i=0;i<maskSize;i++) {
+      const p=shift(q,(i+.5)*step-2.5,(j+.5)*step-2.5);
+      if (bounded(p,.71*step)) mask[i+j*maskSize]=255;
+    }
+    return mask;
   }
 
   // Pick well-spaced regions that contain detail at more than one scale.
@@ -494,7 +530,7 @@ function createPilot(orbit) {
   }
 
   class Camera extends orbit.Zoom {
-    constructor(route,tail=512,legacyLegs=0) {
+    constructor(route,tail=renderTail,legacyLegs=0) {
       super(route,tail);
       // Start with a finite preperiodic reference as well. This makes every
       // frame self contained, even if it is shared before the first turn.
@@ -504,6 +540,7 @@ function createPilot(orbit) {
       this.stream.steer([start.p.cx,start.p.cy],start.points,start.sign,this.skipped);
       this.initial=this.stream.center.slice();
       this.seed=route.seed;
+      this.gained=0;
       this.memory=[];
       this.pan=null;
       this.plan=null;
@@ -576,7 +613,11 @@ function createPilot(orbit) {
     }
 
     double() {
+      const previous=this.skipped;
       super.double();
+      // Keep the absolute escape horizon continuous as the common
+      // prefix advances. Only this small local difference goes to WebGL.
+      this.gained=Number(this.skipped-previous);
       if (this.depth<this.nextTurn) return;
       if (this.stream.landing.remaining>0) {
         this.plan=this.choice=null;
@@ -634,7 +675,7 @@ function createPilot(orbit) {
     return result.value;
   }
 
-  return {cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+  return {maskSize,interiorMask,renderTail,cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
 }
 const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;
