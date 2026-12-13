@@ -2138,7 +2138,12 @@ class FractalRenderer {
     col *= .67 + .48 * light;
     col += .10 * pow(light, 9.) * vec3(1., .96, .91);
     col += .10 * exp(-4. * radius) * palette(n + 11.);
-    return mix(ink, col, glow);
+    // The distance estimate is in view units. Below a pixel, neighbouring
+    // samples can land on unrelated palette cycles and specular highlights.
+    // Keep a soft, palette-specific rim until those details resolve.
+    float span = distance / pixel;
+    vec3 rim = ink + .36 * palette(8.) * smoothstep(.005, .075, span);
+    return mix(rim, mix(ink, col, glow), smoothstep(.03, .65, span));
   }
 
   void main() {
