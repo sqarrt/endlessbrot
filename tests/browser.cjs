@@ -58,6 +58,7 @@ async function run() {
     await source.waitForFunction(()=>typeof zoom!=="undefined" && playing && zoom && motion.fraction>0);
     await source.keyboard.press("Space");
     await source.waitForFunction(()=>!!zoom.choice);
+    assert.equal(await source.locator("#speed").textContent(),"×2 за 4 с");
     const check=await source.evaluate(()=>{
       const expected=Pilot.study({
         q:Pilot.predict(zoom,Number(zoom.nextTurn-zoom.depth)),
