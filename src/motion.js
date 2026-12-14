@@ -14,7 +14,7 @@ class Motion {
     });
   }
 
-  step(zoom, now) {
+  step(zoom, now, history) {
     const elapsed = this.previous === null ? 0 : now - this.previous;
     this.previous = now;
     if (elapsed <= 0) return 0;
@@ -22,6 +22,7 @@ class Motion {
     if (elapsed >= 2000) return 0;
     this.fraction += elapsed * this.rate / 1000;
     while (this.fraction >= 1) {
+      history?.save(history.copy(zoom),1,0);
       zoom.double();
       this.fraction--;
     }
@@ -47,4 +48,52 @@ class Motion {
   }
 }
 
-if (typeof module !== "undefined") module.exports = {Motion};
+// Between camera changes the fractional zoom alone determines the view.
+// Orbit points are immutable. Copy mutable lists, never pixels or in-flight searches.
+class FlightHistory {
+  constructor() { this.reset(0); }
+
+  reset(fraction) {
+    this.entries=[];
+    this.start=fraction;
+  }
+
+  copy(z) {
+    const stream=Object.assign(Object.create(Object.getPrototypeOf(z.stream)),z.stream);
+    stream.queue=stream.queue.slice();
+    stream.origin=stream.origin.slice();
+    if (stream.landing) stream.landing={...stream.landing};
+    const camera=Object.assign(Object.create(Object.getPrototypeOf(z)),z,{
+      stream,plan:null,memory:z.memory.slice(),
+      tour:z.tour && {...z.tour,turns:z.tour.turns.slice(),aims:z.tour.aims.slice(),jumps:z.tour.jumps.slice()}
+    });
+    return camera;
+  }
+
+  save(camera,end,start,jump=false) {
+    this.entries.push({camera,end,start:this.start,jump});
+    if (this.entries.length>128) this.entries.shift();
+    this.start=start;
+  }
+
+  available(fraction) {
+    return fraction>this.start || this.entries.length>0;
+  }
+
+  back(camera,fraction,amount) {
+    while (amount>=fraction-this.start && this.entries.length) {
+      const last=this.entries[this.entries.length-1];
+      if (amount===fraction-this.start && last.end===1) break;
+      amount-=fraction-this.start;
+      this.entries.pop();
+      camera=last.camera;
+      fraction=last.end;
+      this.start=last.start;
+      // A forward seek skipped the intervening frames entirely.
+      if (last.jump) { amount=0; break; }
+    }
+    return {camera,fraction:Math.max(this.start,fraction-amount)};
+  }
+}
+
+if (typeof module !== "undefined") module.exports = {Motion,FlightHistory};

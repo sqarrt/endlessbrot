@@ -2200,11 +2200,16 @@ const languages = (() => {
     hi:["परिवेश संगीत","आवाज़","सुनने के लिए ▶ दबाएँ","ऑडियो उपलब्ध नहीं है"],
     ar:["موسيقى محيطية","مستوى الصوت","اضغط على ▶ للاستماع","الصوت غير متاح"]
   };
+  const rewind={
+    en:"Rewind and pause",ru:"Перемотать назад и остановить",es:"Retroceder y pausar",
+    fr:"Reculer et mettre en pause",de:"Zurückspulen und pausieren",pt:"Voltar e pausar",
+    zh:"后退并暂停",ja:"巻き戻して一時停止",hi:"पीछे जाएँ और रोकें",ar:"رجوع وإيقاف مؤقت"
+  };
   return Object.fromEntries(Object.entries(rows).map(([code,groups])=>{
     const values=groups.join("|").split("|");
     if (values.length!==keys.length) throw new Error(code);
     const [sound,volume,listen,silent]=audio[code];
-    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent,shareError:shareErrors[code]}];
+    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent,rewind:rewind[code],shareError:shareErrors[code]}];
   }));
 })();
 
@@ -2225,7 +2230,7 @@ class Motion {
     });
   }
 
-  step(zoom, now) {
+  step(zoom, now, history) {
     const elapsed = this.previous === null ? 0 : now - this.previous;
     this.previous = now;
     if (elapsed <= 0) return 0;
@@ -2233,6 +2238,7 @@ class Motion {
     if (elapsed >= 2000) return 0;
     this.fraction += elapsed * this.rate / 1000;
     while (this.fraction >= 1) {
+      history?.save(history.copy(zoom),1,0);
       zoom.double();
       this.fraction--;
     }
@@ -2258,7 +2264,55 @@ class Motion {
   }
 }
 
-if (typeof module !== "undefined") module.exports = {Motion};
+// Between camera changes the fractional zoom alone determines the view.
+// Orbit points are immutable. Copy mutable lists, never pixels or in-flight searches.
+class FlightHistory {
+  constructor() { this.reset(0); }
+
+  reset(fraction) {
+    this.entries=[];
+    this.start=fraction;
+  }
+
+  copy(z) {
+    const stream=Object.assign(Object.create(Object.getPrototypeOf(z.stream)),z.stream);
+    stream.queue=stream.queue.slice();
+    stream.origin=stream.origin.slice();
+    if (stream.landing) stream.landing={...stream.landing};
+    const camera=Object.assign(Object.create(Object.getPrototypeOf(z)),z,{
+      stream,plan:null,memory:z.memory.slice(),
+      tour:z.tour && {...z.tour,turns:z.tour.turns.slice(),aims:z.tour.aims.slice(),jumps:z.tour.jumps.slice()}
+    });
+    return camera;
+  }
+
+  save(camera,end,start,jump=false) {
+    this.entries.push({camera,end,start:this.start,jump});
+    if (this.entries.length>128) this.entries.shift();
+    this.start=start;
+  }
+
+  available(fraction) {
+    return fraction>this.start || this.entries.length>0;
+  }
+
+  back(camera,fraction,amount) {
+    while (amount>=fraction-this.start && this.entries.length) {
+      const last=this.entries[this.entries.length-1];
+      if (amount===fraction-this.start && last.end===1) break;
+      amount-=fraction-this.start;
+      this.entries.pop();
+      camera=last.camera;
+      fraction=last.end;
+      this.start=last.start;
+      // A forward seek skipped the intervening frames entirely.
+      if (last.jump) { amount=0; break; }
+    }
+    return {camera,fraction:Math.max(this.start,fraction-amount)};
+  }
+}
+
+if (typeof module !== "undefined") module.exports = {Motion,FlightHistory};
 
 ;
 // WebGL2 only sees a local chart. No global coordinate or zoom exponent
@@ -3470,6 +3524,7 @@ const canvas = document.querySelector("canvas");
 const controls = document.querySelector("nav");
 const routeHistory = [];
 const motion = new Motion();
+const flight = new FlightHistory();
 const tail = Pilot.renderTail;
 let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
@@ -3545,6 +3600,8 @@ function show() {
 }
 
 function label() {
+  const back=element("rewind"), disabled=!!jumping || !flight.available(motion.fraction);
+  if (back.disabled!==disabled) back.disabled=disabled;
   if (document.body.classList.contains("idle")) return;
   const [mantissa, exponent] = motion.label(zoom.depth);
   const m = element("mantissa"), e = element("exponent");
@@ -3591,6 +3648,7 @@ function newRoute() {
       routeHistory.push({kind:route.landmark?.kind, anchor:route.anchor, center:route.center});
       if (routeHistory.length > 16) routeHistory.shift();
       jumping = 0;
+      flight.reset(0);
       motion.fraction = 0;
       motion.previous = null;
       return;
@@ -3690,7 +3748,7 @@ function frame(now) {
     if (!playing) { paint(); return; }
   }
   if (!playing) return;
-  motion.step(zoom, now);
+  motion.step(zoom, now, flight);
   if (ambience && volume.valueAsNumber && now>=nextSound) {
     try {
       ambience.update(soundField(zoom,motion.fraction));
@@ -3723,14 +3781,30 @@ function changeSpeed(factor) {
 
 function resumeView() {
   if (!zoom?.stream.forward) return true;
-  if (zoom.resume(motion.fraction)) return true;
+  const before=flight.copy(zoom);
+  if (zoom.resume(motion.fraction)) {
+    flight.save(before,motion.fraction,motion.fraction);
+    return true;
+  }
   notice("miss");
   return false;
+}
+
+function rewind(fast) {
+  if (jumping || lost || !flight.available(motion.fraction)) return;
+  clearTimeout(clickTimer);
+  marker.hidden=true;
+  pending=forecast=null;
+  const past=flight.back(zoom,motion.fraction,fast ? 4 : .5);
+  zoom=past.camera;
+  motion.fraction=past.fraction;
+  playback(false);
 }
 
 function skip(million) {
   if (jumping || lost || !resumeView()) return;
   pending = null;
+  flight.save(flight.copy(zoom),motion.fraction,motion.fraction,true);
   jumping = million ? 1_000_000 : 4096;
   syncAnimation();
 }
@@ -3764,6 +3838,7 @@ function localize(code) {
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
+  setAction("rewind",words.rewind,"← / Shift + ←");
   setAction("volume",words.sound,"M");
   volume.setAttribute("aria-label",words.volume);
   language.title=words.language;
@@ -3860,6 +3935,7 @@ function sharedView(fragment) {
   linkError(false);
   zoom=saved.zoom;
   jumping=0;
+  flight.reset(saved.fraction);
   motion.fraction=saved.fraction;
   motion.rate=saved.rate;
   motion.previous=null;
@@ -3928,6 +4004,7 @@ function initGraphics() {
 }
 
 element("play").onclick = pause;
+element("rewind").onclick = event => rewind(event.shiftKey);
 element("random").onclick = () => {
   newRoute();
   linkError(false);
@@ -3998,7 +4075,11 @@ document.onkeydown = event => {
     Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
     NumpadAdd:"faster", NumpadSubtract:"slower"
   }[event.code];
-  if (event.code === "ArrowRight") {
+  if (event.code === "ArrowLeft") {
+    event.preventDefault();
+    rewind(event.shiftKey);
+    show();
+  } else if (event.code === "ArrowRight") {
     event.preventDefault();
     if (!event.repeat) skip(event.shiftKey);
     show();
@@ -4058,10 +4139,12 @@ canvas.addEventListener("click", event => {
       u-=zoom.pan.u*shift;
       v-=zoom.pan.v*shift;
     }
+    const before=flight.copy(zoom);
     if (!zoom.aim(u,v,motion.fraction)) {
       notice("miss");
       return;
     }
+    flight.save(before,motion.fraction,motion.fraction);
     pending=null;
     clearTimeout(noticeTimer);
     noticeKey=null; element("notice").textContent="";

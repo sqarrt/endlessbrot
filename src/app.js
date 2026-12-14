@@ -4,6 +4,7 @@ const canvas = document.querySelector("canvas");
 const controls = document.querySelector("nav");
 const routeHistory = [];
 const motion = new Motion();
+const flight = new FlightHistory();
 const tail = Pilot.renderTail;
 let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
@@ -79,6 +80,8 @@ function show() {
 }
 
 function label() {
+  const back=element("rewind"), disabled=!!jumping || !flight.available(motion.fraction);
+  if (back.disabled!==disabled) back.disabled=disabled;
   if (document.body.classList.contains("idle")) return;
   const [mantissa, exponent] = motion.label(zoom.depth);
   const m = element("mantissa"), e = element("exponent");
@@ -125,6 +128,7 @@ function newRoute() {
       routeHistory.push({kind:route.landmark?.kind, anchor:route.anchor, center:route.center});
       if (routeHistory.length > 16) routeHistory.shift();
       jumping = 0;
+      flight.reset(0);
       motion.fraction = 0;
       motion.previous = null;
       return;
@@ -224,7 +228,7 @@ function frame(now) {
     if (!playing) { paint(); return; }
   }
   if (!playing) return;
-  motion.step(zoom, now);
+  motion.step(zoom, now, flight);
   if (ambience && volume.valueAsNumber && now>=nextSound) {
     try {
       ambience.update(soundField(zoom,motion.fraction));
@@ -257,14 +261,30 @@ function changeSpeed(factor) {
 
 function resumeView() {
   if (!zoom?.stream.forward) return true;
-  if (zoom.resume(motion.fraction)) return true;
+  const before=flight.copy(zoom);
+  if (zoom.resume(motion.fraction)) {
+    flight.save(before,motion.fraction,motion.fraction);
+    return true;
+  }
   notice("miss");
   return false;
+}
+
+function rewind(fast) {
+  if (jumping || lost || !flight.available(motion.fraction)) return;
+  clearTimeout(clickTimer);
+  marker.hidden=true;
+  pending=forecast=null;
+  const past=flight.back(zoom,motion.fraction,fast ? 4 : .5);
+  zoom=past.camera;
+  motion.fraction=past.fraction;
+  playback(false);
 }
 
 function skip(million) {
   if (jumping || lost || !resumeView()) return;
   pending = null;
+  flight.save(flight.copy(zoom),motion.fraction,motion.fraction,true);
   jumping = million ? 1_000_000 : 4096;
   syncAnimation();
 }
@@ -298,6 +318,7 @@ function localize(code) {
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
+  setAction("rewind",words.rewind,"← / Shift + ←");
   setAction("volume",words.sound,"M");
   volume.setAttribute("aria-label",words.volume);
   language.title=words.language;
@@ -394,6 +415,7 @@ function sharedView(fragment) {
   linkError(false);
   zoom=saved.zoom;
   jumping=0;
+  flight.reset(saved.fraction);
   motion.fraction=saved.fraction;
   motion.rate=saved.rate;
   motion.previous=null;
@@ -462,6 +484,7 @@ function initGraphics() {
 }
 
 element("play").onclick = pause;
+element("rewind").onclick = event => rewind(event.shiftKey);
 element("random").onclick = () => {
   newRoute();
   linkError(false);
@@ -532,7 +555,11 @@ document.onkeydown = event => {
     Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
     NumpadAdd:"faster", NumpadSubtract:"slower"
   }[event.code];
-  if (event.code === "ArrowRight") {
+  if (event.code === "ArrowLeft") {
+    event.preventDefault();
+    rewind(event.shiftKey);
+    show();
+  } else if (event.code === "ArrowRight") {
     event.preventDefault();
     if (!event.repeat) skip(event.shiftKey);
     show();
@@ -592,10 +619,12 @@ canvas.addEventListener("click", event => {
       u-=zoom.pan.u*shift;
       v-=zoom.pan.v*shift;
     }
+    const before=flight.copy(zoom);
     if (!zoom.aim(u,v,motion.fraction)) {
       notice("miss");
       return;
     }
+    flight.save(before,motion.fraction,motion.fraction);
     pending=null;
     clearTimeout(noticeTimer);
     noticeKey=null; element("notice").textContent="";

@@ -246,7 +246,7 @@ body.idle nav { transform: translate(-50%, 8px) }
   pointer-events: none;
 }
 #notice:empty, [hidden] { display: none }
-@media (max-width: 840px) {
+@media (max-width: 890px) {
   #random span, #share span { display: none }
   #random, #share { width: 40px; padding: 0 }
   nav { gap: 0; padding: 6px; border-radius: 18px }
@@ -263,7 +263,7 @@ body.idle nav { transform: translate(-50%, 8px) }
 @media (max-width: 600px) {
   #scale { position: absolute; top: calc(100% - 8px); font-size: 14px }
 }
-@media (max-width: 466px) {
+@media (max-width: 490px) {
   .audio { gap: 5px; padding: 0 8px }
   #volume { width: 64px }
   .brand small { display: block; margin-left: 0; }
@@ -274,25 +274,25 @@ body.idle nav { transform: translate(-50%, 8px) }
   #languages { right: 14px; top: calc(100% - 6px) }
   #scale { font-size: 13px }
 }
-@media (max-width: 392px) {
+@media (max-width: 418px) {
   header { gap: 4px; padding-inline: 8px }
   #skip, #locale-code, .locale .chevron { display: none }
 }
-@media (max-width: 354px) {
+@media (max-width: 376px) {
   button, #random, #share { width: 34px }
   #full { display: none }
   nav { padding: 4px }
   .brand svg { display: none }
 }
-@media (max-width: 510px) {
+@media (max-width: 540px) {
   nav button, #random, #share { width: 36px }
 }
-@media (max-width: 432px) {
+@media (max-width: 458px) {
   nav button, #random, #share { width: 32px; padding: 0 }
   nav { padding-inline: 3px }
   #speed { min-width: 78px; font-size: 12px }
 }
-@media (max-width: 329px) {
+@media (max-width: 345px) {
   nav button, #random, #share { width: 30px }
 }
 @media (max-height: 430px) {

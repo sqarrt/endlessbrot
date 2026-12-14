@@ -284,7 +284,7 @@ body.idle nav { transform: translate(-50%, 8px) }
   pointer-events: none;
 }
 #notice:empty, [hidden] { display: none }
-@media (max-width: 840px) {
+@media (max-width: 890px) {
   #random span, #share span { display: none }
   #random, #share { width: 40px; padding: 0 }
   nav { gap: 0; padding: 6px; border-radius: 18px }
@@ -301,7 +301,7 @@ body.idle nav { transform: translate(-50%, 8px) }
 @media (max-width: 600px) {
   #scale { position: absolute; top: calc(100% - 8px); font-size: 14px }
 }
-@media (max-width: 466px) {
+@media (max-width: 490px) {
   .audio { gap: 5px; padding: 0 8px }
   #volume { width: 64px }
   .brand small { display: block; margin-left: 0; }
@@ -312,25 +312,25 @@ body.idle nav { transform: translate(-50%, 8px) }
   #languages { right: 14px; top: calc(100% - 6px) }
   #scale { font-size: 13px }
 }
-@media (max-width: 392px) {
+@media (max-width: 418px) {
   header { gap: 4px; padding-inline: 8px }
   #skip, #locale-code, .locale .chevron { display: none }
 }
-@media (max-width: 354px) {
+@media (max-width: 376px) {
   button, #random, #share { width: 34px }
   #full { display: none }
   nav { padding: 4px }
   .brand svg { display: none }
 }
-@media (max-width: 510px) {
+@media (max-width: 540px) {
   nav button, #random, #share { width: 36px }
 }
-@media (max-width: 432px) {
+@media (max-width: 458px) {
   nav button, #random, #share { width: 32px; padding: 0 }
   nav { padding-inline: 3px }
   #speed { min-width: 78px; font-size: 12px }
 }
-@media (max-width: 329px) {
+@media (max-width: 345px) {
   nav button, #random, #share { width: 30px }
 }
 @media (max-height: 430px) {
@@ -492,6 +492,9 @@ body.fallback { overflow: auto }
   <div id="languages" role="menu" aria-labelledby="language" hidden></div>
 </header>
 <nav>
+  <button id="rewind" aria-keyshortcuts="ArrowLeft Shift+ArrowLeft" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19 5-7 7 7 7M11 5l-7 7 7 7"/></svg>
+  </button>
   <button id="play" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
@@ -572,6 +575,6 @@ body.fallback { overflow: auto }
     <div class="formula" dir="ltr">z₀ = 0 &nbsp; · &nbsp; zₙ₊₁ = zₙ² + c</div>
     <p>Попробуйте c = −1. Получится чередование 0 и −1. При c = 1 ряд другой — 0, 1, 2, 5, 26… Как только расстояние от нуля превысит 2, последовательность точно уйдёт в бесконечность.</p><h2>Откуда берутся цвет и музыка?</h2><p>Даже соседним точкам для выхода за границу радиуса 2 может потребоваться разное число шагов. Эти различия и рисуют цветные полосы. Прибавьте громкость, чтобы услышать, как от времени выхода зависят аккорды. Смените палитру — цвета изменятся, а гармония сохранится.</p>
     <h2>Как работает бесконечное приближение?</h2><p>Через 1000 удвоений видимый участок сужается примерно в 10³⁰¹ раз. Endlessbrot вычисляет малые отклонения от опорной орбиты и обновляет её по мере движения камеры. Так можно продолжать полёт за пределами обычной точности чисел с плавающей запятой. Камера по пути меняет курс вдоль границы.</p><footer><a lang="en" dir="auto" href="../">English</a> <a lang="ru" dir="auto" href="../ru/">Русский</a> <a lang="es" dir="auto" href="../es/">Español</a> <a lang="fr" dir="auto" href="../fr/">Français</a> <a lang="de" dir="auto" href="../de/">Deutsch</a> <a lang="pt" dir="auto" href="../pt/">Português</a> <a lang="zh" dir="auto" href="../zh/">简体中文</a> <a lang="ja" dir="auto" href="../ja/">日本語</a> <a lang="hi" dir="auto" href="../hi/">हिन्दी</a> <a lang="ar" dir="auto" href="../ar/">العربية</a></footer></dialog>
-<script src="../viewer.js?v=33fed6ab7dfd"></script>
+<script src="../viewer.js?v=b199b23bfd01"></script>
 </body>
 </html>

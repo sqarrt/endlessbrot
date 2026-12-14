@@ -394,6 +394,17 @@ async function run() {
     assert.ok(await friend.evaluate(()=>playing && !element("library").open));
     await friend.locator("#pins").click();
     assert.equal(await friend.locator("#mine .place").count(),1);
+    await friend.keyboard.press("Escape");
+    await friend.locator("#rewind").click();
+    assert.equal(await friend.evaluate(()=>playing),false);
+    assert.ok(await friend.evaluate(()=>Array.from(controls.querySelectorAll("button")).every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth;
+    })));
+    await friend.keyboard.press("Space");
+    await friend.waitForFunction(()=>playing && flight.available(motion.fraction));
+    await friend.keyboard.press("Shift+ArrowLeft");
+    assert.ok(await friend.evaluate(()=>!playing && element("rewind").disabled));
     const noJS=await browser.newPage({javaScriptEnabled:false});
     await noJS.goto(url+"ru/");
     assert.ok(await noJS.locator("#guide h1").isVisible());
