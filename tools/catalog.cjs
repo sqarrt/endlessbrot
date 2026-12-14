@@ -95,6 +95,33 @@ for (const kind of ["spiral","crown","island","lace"]) {
   catalog[kind] = best.map(r => r.seed);
   console.log(kind, rows.length, '->', best.length, catalog[kind].slice(0,10).join(","));
 }
+// Validate the actual camera centre against both sides of the miniature.
+// Sample close enough to distinguish its rim from a general island fly-by.
+function rimSeeds() {
+  const sights=require("../src/landmarks");
+  const director=require("../src/director");
+  const pilot=require("../src/pilot");
+  const picked=[];
+  for(let seed=0;seed<1024 && picked.length<96;seed++) {
+    const route=sights.aim(seed,"rim");
+    if(!route || route.prefix>380 || !director.plan(route,seed)) continue;
+    let z;
+    try { z=new pilot.Camera(route); } catch { continue; }
+    const m=route.landmark, [x,y]=z.initial;
+    if(!profile(m,z.initial) || picked.some(p=>Math.hypot(x-p.x,Math.abs(y)-Math.abs(p.y))<.0025)) continue;
+    let inside=0,outside=0;
+    for(let i=0;i<24;i++) {
+      const a=Math.PI*i/12,r=.045*m.size;
+      const cx=x+r*Math.cos(a),cy=y+r*Math.sin(a);
+      if(sights.attracts(cx,cy,m.period)) inside++;
+      if(exterior(cx,cy,1024)>0) outside++;
+    }
+    if(inside>=2 && outside>=2) picked.push({seed,x,y});
+  }
+  if(picked.length<96) throw Error("Insufficient distinct miniature rims");
+  return picked.map(p=>p.seed);
+}
+catalog.rim=rimSeeds();
 const output = "// Search seeds only. Regenerate with tools/scan.cjs and tools/catalog.cjs.\n" +
   "const Catalog = {\n" + Object.entries(catalog).map(([key,ids]) =>
     "  " + key + ": [" + ids.join(", ") + "]").join(",\n") + "\n};\n" +

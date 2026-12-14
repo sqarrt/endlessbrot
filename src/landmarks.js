@@ -66,7 +66,25 @@ const Landmarks = ((orbit) => {
     };
   }
 
-  function islandTarget(guess, random) {
+  // Confirm that an inward probe converges to the miniature's attracting
+  // cycle. A long escape time alone can also mean a dense filament.
+  function attracts(cx,cy,period) {
+    let x=0,y=0;
+    for(let k=0;k<512;k++) {
+      const a=x,b=y;
+      let multiplier=1;
+      for(let j=0;j<period;j++) {
+        multiplier*=4*(x*x+y*y);
+        const t=x*x-y*y+cx;
+        y=2*x*y+cy; x=t;
+        if(x*x+y*y>4) return false;
+      }
+      if(Math.hypot(x-a,y-b)<1e-10 && multiplier<.99) return true;
+    }
+    return false;
+  }
+
+  function islandTarget(guess, random, rim=false) {
     const period = 5 + Math.floor(random() * 18);
     const result = root(guess.cx, guess.cy, period, false);
     if (!result) return;
@@ -77,12 +95,23 @@ const Landmarks = ((orbit) => {
     const size = 1 / Math.hypot(a, b);
     if (!(size < .024 && size > 1e-6) || Math.hypot(lx, ly) < 6) return;
     const sx = a*size*size, sy = -b*size*size;
-    for (let attempt = 0; attempt < 16; attempt++) {
-      const u = random() * 1.85 - 1.45, v = random() * 2.15 - 1.075;
+    for (let attempt = 0; attempt < (rim ? 48 : 16); attempt++) {
+      let u,v,inside;
+      if (rim) {
+        // In the local quadratic model, |lambda|=1 traces the cardioid.
+        const t=TAU*random(), r=1.015+.045*random();
+        u=.5*r*Math.cos(t)-.25*r*r*Math.cos(2*t);
+        v=.5*r*Math.sin(t)-.25*r*r*Math.sin(2*t);
+        const a=.445*Math.cos(t)-.25*.89**2*Math.cos(2*t);
+        const b=.445*Math.sin(t)-.25*.89**2*Math.sin(2*t);
+        inside=[cx+sx*a-sy*b,cy+sx*b+sy*a];
+      } else {
+        u=random()*1.85-1.45; v=random()*2.15-1.075;
+      }
       const px = cx + sx*u - sy*v, py = cy + sx*v + sy*u;
       let x = 0, y = 0, ox = 0, oy = 0;
       let near = null;
-      for (let j = 1; j <= 180; j++) {
+      for (let j = 1; j <= (rim ? 720 : 180); j++) {
         const tx = x*x - y*y + px;
         const ux = 2*(x*ox - y*oy) + 1;
         oy = 2*(x*oy + y*ox);
@@ -91,15 +120,15 @@ const Landmarks = ((orbit) => {
         x = tx;
         const d2 = x*x + y*y;
         if (d2 > 4) {
-          if (near && j >= near.prefix + 5) return near;
+          if (near && j >= near.prefix + 5 && (!rim || attracts(...inside,period))) return near;
           break;
         }
         if (near || j < 3 * period || d2 < .33 || d2 > 2.6) continue;
         const mag = Math.hypot(ox, oy);
-        if (mag * size < 12 || mag > 2e9) continue;
+        if (mag * size < (rim ? 256 : 12) || mag > 2e9) continue;
         near = {
           cx:px, cy:py, prefix:j, rx:x, ry:y, radius:.105, tolerance:.39/mag, words:[],
-          landmark:{kind:"island", period, x:cx, y:cy, size}
+          landmark:{kind:rim?"rim":"island", period, x:cx, y:cy, size, inside}
         };
       }
     }
@@ -111,7 +140,7 @@ const Landmarks = ((orbit) => {
       const guess = orbit.candidate(random);
       if (!guess) continue;
       let target;
-      if (kind === "island") target = islandTarget(guess, random);
+      if (kind === "island" || kind === "rim") target = islandTarget(guess, random, kind==="rim");
       else if (kind === "lace") target = {...guess, landmark:{kind}};
       else target = spiralTarget(guess, random, kind);
       if (target) { target.seed = seed; return target; }
@@ -158,6 +187,6 @@ const Landmarks = ((orbit) => {
     return target.words.length;
   }
 
-  return {aim, branches, root};
+  return {aim, branches, root, attracts};
 })(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports = Landmarks;

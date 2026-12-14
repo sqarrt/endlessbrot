@@ -9,7 +9,8 @@ const Catalog = require("../src/catalog");
 function assertLandmark(route) {
   const m = route.landmark;
   assert.ok(Math.hypot(route.center[0]-route.cx, route.center[1]-route.cy) < route.tolerance);
-  if (m.kind === "island") {
+  if (m.kind === "island" || m.kind === "rim") {
+    if(m.kind==="rim") assert.ok(Landmarks.attracts(...m.inside,m.period));
     let x = 0, y = 0;
     for (let i=1; i<=m.period; i++) {
       [x,y] = [x*x-y*y+m.x, 2*x*y+m.y];
@@ -53,7 +54,7 @@ for (const [kind, ids] of Object.entries(Catalog)) {
   });
 }
 
-test("the auto picker explores all four styles and avoids repeating recent starts", () => {
+test("the auto picker explores all target families and avoids repeating recent starts", () => {
   const history=[];
   for (let seed=0; seed<32; seed++) {
     const route = Director.pick(seed,"auto",history);

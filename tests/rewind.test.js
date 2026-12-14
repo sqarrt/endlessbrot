@@ -42,3 +42,15 @@ test("History is bounded and stops at a freshly opened link",()=>{
   assert.equal(log.back(z,.75,4).fraction,.625);
   assert.equal(log.available(.625),false);
 });
+
+test("Pacing spreads a late frame over later frames and resets on pause",()=>{
+  const z=scene(), m=new Motion();
+  m.step(z,0,null,true);
+  m.step(z,16,null,true);
+  assert.ok(m.step(z,80,null,true)<23);
+  for(let i=1;i<=60;i++) m.step(z,80+16*i,null,true);
+  assert.ok(Math.abs(m.fraction-1.04*m.rate)<.0001);
+  m.previous=null;
+  assert.equal(m.step(z,8000,null,true),0);
+  assert.equal(m.delay,0);
+});

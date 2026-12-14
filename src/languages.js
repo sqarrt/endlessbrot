@@ -119,6 +119,10 @@ const languages = (() => {
     hi:["परिवेश संगीत","आवाज़","सुनने के लिए ▶ दबाएँ","ऑडियो उपलब्ध नहीं है"],
     ar:["موسيقى محيطية","مستوى الصوت","اضغط على ▶ للاستماع","الصوت غير متاح"]
   };
+  const loading={
+    en:"Loading",ru:"Загрузка",es:"Cargando",fr:"Chargement",de:"Laden",pt:"Carregando",
+    zh:"加载中",ja:"読み込み中",hi:"लोड हो रहा है",ar:"جارٍ التحميل"
+  };
   const rewind={
     en:"Rewind and pause",ru:"Перемотать назад и остановить",es:"Retroceder y pausar",
     fr:"Reculer et mettre en pause",de:"Zurückspulen und pausieren",pt:"Voltar e pausar",
@@ -128,6 +132,6 @@ const languages = (() => {
     const values=groups.join("|").split("|");
     if (values.length!==keys.length) throw new Error(code);
     const [sound,volume,listen,silent]=audio[code];
-    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent,rewind:rewind[code],shareError:shareErrors[code]}];
+    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent,loading:loading[code],rewind:rewind[code],shareError:shareErrors[code]}];
   }));
 })();

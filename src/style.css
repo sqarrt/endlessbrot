@@ -380,3 +380,35 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
   #library { padding: 9px }
   .collection { margin-top: 2px }
 }
+
+#loader:not([hidden]) {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(100px, calc(env(safe-area-inset-bottom) + 78px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 15px;
+  border-radius: 22px;
+  border: 1px solid #ffffff26;
+  background: #080f1ceb;
+  box-shadow: 0 5px 24px #0005;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  animation: show-loader .12s .09s both;
+}
+#loader::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border: 2px solid #ffffff38;
+  border-top-color: var(--accent);
+  border-inline-end-color: var(--accent);
+  border-radius: 50%;
+  animation: spin-loader .75s linear infinite;
+}
+@keyframes spin-loader { to { transform: rotate(360deg) } }
+@keyframes show-loader { from { opacity: 0 } to { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { #loader::before { animation: none } }

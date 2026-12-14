@@ -210,7 +210,14 @@ class ZoomCache extends FractalRenderer {
         return false;
       }
     }
+    // Avoid making the next GPU submission heavier after a late frame.
+    // Track sustained speed changes, spreading each grid over most of its lifetime.
     const dt=Math.max(0,view.age-(this.previousAge||0));
+    if(!view.age) this.stride=0;
+    if(dt>0) {
+      const previous=this.stride || dt;
+      this.stride=previous+.2*(Math.min(dt,previous*1.5)-previous);
+    }
     this.previousAge=view.age;
     let next=view,blend=0;
     if(!this.back && view.age>=.12) {
@@ -224,14 +231,12 @@ class ZoomCache extends FractalRenderer {
         this.back=null;
       } else {
         if(back.line<this.th) {
-          // Finish the grid before it becomes visible. Adapt work per frame
-          // to the speed of travel, not to wall time or absolute zoom.
-          const budget=Math.max(1/16,dt/.05);
+          const budget=Math.max(1/64,(this.stride||dt)/.09);
           this.strip(back,z,f,theme,Math.ceil(this.th*Math.min(1,budget)));
         }
         if(back.line>=this.th) {
           next=position;
-          const t=Math.max(0,Math.min(1,(position.age-.065)/.055));
+          const t=Math.max(0,Math.min(1,(position.age-.09)/.03));
           blend=t*t*(3-2*t);
           if(t===1) {
             this.front=back;

@@ -327,6 +327,37 @@ function createPilot(orbit) {
     return image;
   }
 
+  // A dark neighbourhood alone can be slow to escape. Look for multiple
+  // probes converging to the same attracting cycle beside escaping probes.
+  // Use local coordinates throughout, including after many doublings.
+  function rimPeriod(q) {
+    if(!q.dc) return 0;
+    const periods=new Uint8Array(65);
+    let escaped=0, period=0;
+    for(let i=0;i<12;i++) {
+      const t=i*Math.PI/6;
+      let {x,y,cx,cy}=shift(q,.065*Math.cos(t),.065*Math.sin(t));
+      for(let n=0;n<2048 && x*x+y*y<4;n++) {
+        const a=x*x-y*y+cx;
+        y=2*x*y+cy; x=a;
+      }
+      if(x*x+y*y>=4) { escaped++; continue; }
+      const a=x,b=y;
+      let multiplier=1;
+      for(let p=1;p<=64;p++) {
+        multiplier*=4*(x*x+y*y);
+        const u=x*x-y*y+cx;
+        y=2*x*y+cy; x=u;
+        if(x*x+y*y>=4) break;
+        if((x-a)**2+(y-b)**2<1e-18) {
+          if(p>=5 && multiplier<.99 && ++periods[p]>=2) period=p;
+          break;
+        }
+      }
+    }
+    return escaped>=2 ? period : 0;
+  }
+
   // Sample the journey and the destination separately. Accelerate the
   // chart between samples just as the real camera will, so a small feature
   // twenty or thirty doublings ahead can be evaluated at its own scale.
@@ -427,7 +458,7 @@ function createPilot(orbit) {
   // Run a few small previews per animation frame. A candidate is judged by
   // the entire approach, so an intricate speck surrounded by empty space
   // doesn't win on the merit of a single image.
-  function* search(q,seed,depth,memory) {
+  function* search(q,seed,depth,memory,legacySearch=false) {
     const random=generator(blockHash(seed,depth));
     const straight=approach({p:q,points:[[q.x,q.y]],stay:true},depth,memory);
     const sites=regions(q,random);
@@ -447,9 +478,11 @@ function createPilot(orbit) {
         if (radius>1.02 || (q.repeating && radius<.06)) continue;
         const rating=approach(candidate,depth,memory);
         const familiarity=cycleCost(memory,sign);
-        const merit=rating.merit-.19*radius*radius-.06*radius+.012*random()-familiarity;
+        // Keep the journey score and the repetition penalty in control.
+        const rim=legacySearch ? 0 : rimPeriod(candidate.p);
+        const merit=rating.merit+(rim ? .13 : 0)-.19*radius*radius-.06*radius+.012*random()-familiarity;
         if (merit>highest) {
-          highest=merit; best={...candidate,...rating,cell:view ? key : cell};
+          highest=merit; best={...candidate,...rating,rim,cell:view ? key : cell};
         }
         yield;
       }
@@ -489,12 +522,13 @@ function createPilot(orbit) {
     }
     // Keep an island fly-by close to its selected boundary. Elsewhere use
     // the local derivative to resolve a target inside the starting region.
-    const magnification=m?.size ? 64/m.size : 8192;
+    const magnification=m?.size ? (m.kind==="rim" ? 512 : 64)/m.size : 8192;
+    const limit=m?.kind==="rim" ? 432 : 150;
     let ax=1,ay=0;
-    for (let j=1; j<=150; j++) {
+    for (let j=1; j<=limit; j++) {
       const [x,y]=origin[j];
       [ax,ay]=[2*(x*ax-y*ay)+1,2*(x*ay+y*ax)];
-      if (Math.hypot(ax,ay)<magnification && j<150) continue;
+      if (Math.hypot(ax,ay)<magnification && j<limit) continue;
       const path=origin.slice(1,j+1);
       const view=target(q,0,0,path,-1) || target(q,0,0,path,1);
       if (view) return view;
@@ -613,7 +647,7 @@ function createPilot(orbit) {
       const end=performance.now()+budget;
       if (!this.plan) {
         const q=predict(this,Number(this.nextTurn-this.depth));
-        this.plan=search(q,this.seed,this.nextTurn,this.memory);
+        this.plan=search(q,this.seed,this.nextTurn,this.memory,this.legacySearch);
       }
       do {
         const result=this.plan.next();
@@ -697,7 +731,7 @@ function createPilot(orbit) {
     return result.value;
   }
 
-  return {maskSize,interiorMask,renderTail,cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
+  return {maskSize,interiorMask,rimPeriod,renderTail,cycleCost,historySize,turnLength,Camera,chart,shift,distance,regions,pole,trace,target,inspect,arrivalTime,predict,study};
 }
 const Pilot = createPilot(typeof module === "undefined" ? MandelOrbit : require("./orbit"));
 if (typeof module !== "undefined") module.exports=Pilot;

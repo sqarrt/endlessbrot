@@ -37,7 +37,7 @@ const Position = ((orbit,pilot,sights,director) => {
   function encode(z,fraction,rate,theme) {
     if (z.stream.local) return share(z,fraction,rate,theme);
     const route=z.stream.route, log=z.tour;
-    if (!route || !log || log.from!==undefined) return snapshot(z,fraction,rate,theme);
+    if (!route || !log || route.landmark?.kind==="rim" || log.from!==undefined) return snapshot(z,fraction,rate,theme);
     const data=[];
     const put16=n=>data.push(n&255,n>>>8&255);
     const variable=n=>{
@@ -119,6 +119,8 @@ const Position = ((orbit,pilot,sights,director) => {
     const fraction=view.getUint16(8,true)/64000,index=packed>>>18;
     check(theme<3 && origin<=4096 && fraction<1);
     const zoom=start(seed,origin===4096?32768:origin,0);
+    // Seed-only v4 links replay the original ranking, then use the live pilot.
+    zoom.legacySearch=true;
     const pair=index-1025;
     const steps=pair<0?index:Math.floor((Math.sqrt(1+4*pair)-1)/2);
     const at=pair<0?-1:(pair-steps*(steps+1))>>1;
@@ -126,6 +128,7 @@ const Position = ((orbit,pilot,sights,director) => {
       if(i===at) zoom.jump(pair&1?1000000:4096,true);
       if(i<steps) zoom.double();
     }
+    delete zoom.legacySearch;
     check(signature(bytes,zoom.tour.turns)===bytes[10]);
     return {zoom,theme,rate,fraction};
   }

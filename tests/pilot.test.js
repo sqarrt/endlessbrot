@@ -274,3 +274,25 @@ test("manual corrections survive a jump, another click and continued sharing",()
   assert.deepEqual(copy.offset(phase),z.offset(phase));
   assert.deepEqual(rows(copy),rows(z));
 });
+
+test("Miniature rims approach an attracting cycle beside an escaping region",()=>{
+  const sights=require("../src/landmarks");
+  let detected=0;
+  for (let i=0;i<16;i++) {
+    const route=Director.pick(i,"rim"), m=route.landmark;
+    const z=new Pilot.Camera(route);
+    assert.ok(sights.attracts(...m.inside,m.period));
+    assert.ok(Math.hypot(z.initial[0]-m.inside[0],z.initial[1]-m.inside[1])<.18*m.size);
+    while(z.depth<BigInt(Math.round(-Math.log2(m.size)))) z.double();
+    assert.equal(z.pan,null);
+    if(Pilot.rimPeriod(Pilot.chart(z))===m.period) detected++;
+    const saved=Position.decode(Position.encode(z,.5,.25,1));
+    const frame=Position.share(z,.5,.25,1);
+    assert.equal(frame.length,41);
+    assert.equal(Position.share(saved.zoom,.5,.25,1),frame);
+  }
+  assert.ok(detected>=10);
+  const plane={x:0,y:0,cx:0,cy:0,ax:0,ay:0,bx:0,by:0,tx:0,ty:0,dc:1};
+  assert.equal(Pilot.rimPeriod(plane),0);
+  assert.equal(Pilot.rimPeriod({...plane,cx:2}),0);
+});

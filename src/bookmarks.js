@@ -94,7 +94,7 @@ const bookmarks=(()=>{
       label.append("2",power,"×");
     }
     card.title=label.textContent;
-    card.onclick=()=>open(row.id);
+    card.onclick=()=>withLoader(()=>{ if (panel.open) open(row.id); });
     card.append(img,label);
     box.append(card);
     if (own) {
@@ -160,7 +160,7 @@ const bookmarks=(()=>{
   window.addEventListener("storage",event=>{
     if (panel.open && (!event.key || event.key===key)) refresh();
   });
-  get("save-pin").onclick=()=>{
+  get("save-pin").onclick=()=>withLoader(()=>{
     if (jumping) { notice("wait"); return; }
     if (!zoom || lost) return;
     let id;
@@ -182,7 +182,7 @@ const bookmarks=(()=>{
       return [{id,name,preview:thumb.toDataURL("image/webp",.78)},...rows];
     });
     collection.scrollTop=0;
-  };
+  });
   get("pins").onclick=()=>{
     if (jumping) { notice("wait"); return; }
     if (!zoom || lost || !get("invalid").hidden) return;

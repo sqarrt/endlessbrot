@@ -10,6 +10,35 @@ let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0, preparing = false;
 
+const loader=element("loader");
+let jumpWorker=null, jumpTotal=0, tasks=0;
+function loading() {
+  const busy=!!(jumping || preparing || tasks) && !lost;
+  if (loader.hidden===busy) {
+    loader.hidden=!busy;
+    canvas.setAttribute("aria-busy",String(busy));
+  }
+  if (!busy) return;
+  const percent=jumping ? " "+Math.floor(100*(1-jumping/jumpTotal))+"%" : "…";
+  const message=words.loading+percent;
+  if (loader.firstElementChild.textContent!==message) loader.firstElementChild.textContent=message;
+}
+
+// Give the browser a chance to composite the indicator before a synchronous
+// operation such as a WebGL readback. Keep the camera still until it returns.
+async function withLoader(action) {
+  tasks++;
+  loading();
+  try {
+    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+    if (!lost) await action();
+  } finally {
+    tasks--;
+    motion.previous=null;
+    loading();
+  }
+}
+
 const volume=element("volume");
 let ambience, suspendTimer, nextSound=0, lastVolume=45;
 function updateLevel() {
@@ -97,10 +126,12 @@ function paint(progressive=false) {
   if (canvas.height !== h) canvas.height = h;
   try {
     preparing=renderer.draw(zoom, motion.fraction, theme,progressive)===false;
+    loading();
     if (preparing) return;
   } catch (error) {
     if (!(renderer instanceof ZoomCache) || !(error instanceof GridUnavailable)) throw error;
     preparing=false;
+    loading();
     renderer.dispose();
     renderer=new FractalRenderer(canvas,tail);
     renderer.draw(zoom,motion.fraction,theme);
@@ -127,7 +158,7 @@ function newRoute() {
       zoom = new Pilot.Camera(route, tail);
       routeHistory.push({kind:route.landmark?.kind, anchor:route.anchor, center:route.center});
       if (routeHistory.length > 16) routeHistory.shift();
-      jumping = 0;
+      cancelJump();
       flight.reset(0);
       motion.fraction = 0;
       motion.previous = null;
@@ -202,7 +233,8 @@ function forecastMask() {
 function frame(now) {
   request = 0;
   if (document.hidden || lost) return;
-  if (renderer.busy?.(now)) {
+  if (jumpWorker) return;
+  if (tasks || renderer.busy?.(now)) {
     request=requestAnimationFrame(frame);
     return;
   }
@@ -213,14 +245,14 @@ function frame(now) {
   }
   if (jumping) {
     // Keep input responsive during long, explicitly requested seeks.
-    const until = performance.now() + 10;
+    const until = performance.now() + 5;
     do {
-      const count = Math.min(4096, jumping);
+      const count = Math.min(256, jumping);
       zoom.jump(count, count===jumping);
       jumping -= count;
     } while (jumping && performance.now() < until);
+    loading();
     if (jumping) {
-      label();
       request = requestAnimationFrame(frame);
       return;
     }
@@ -228,7 +260,7 @@ function frame(now) {
     if (!playing) { paint(); return; }
   }
   if (!playing) return;
-  motion.step(zoom, now, flight);
+  motion.step(zoom, now, flight, true);
   if (ambience && volume.valueAsNumber && now>=nextSound) {
     try {
       ambience.update(soundField(zoom,motion.fraction));
@@ -281,11 +313,74 @@ function rewind(fast) {
   playback(false);
 }
 
+function cancelJump() {
+  jumpWorker?.terminate();
+  jumpWorker=null;
+  jumping=0;
+  loading();
+}
+
+// Run on a private camera. No intermediate depth is ever presented.
+function computeJump() {
+  const orbit=createOrbit(), pilot=createPilot(orbit);
+  onmessage=({data:{camera,total}})=>{
+    Object.setPrototypeOf(camera,pilot.Camera.prototype);
+    Object.setPrototypeOf(camera.stream,orbit.Stream.prototype);
+    let remaining=total, reported=performance.now();
+    while (remaining) {
+      const count=Math.min(4096,remaining);
+      camera.jump(count,count===remaining);
+      remaining-=count;
+      if (remaining && performance.now()-reported>=80) {
+        postMessage({remaining});
+        reported=performance.now();
+      }
+    }
+    postMessage({camera});
+  };
+}
+
+function startJump() {
+  const source=[createOrbit.toString(),createPilot.toString(),"("+computeJump.toString()+")()"];
+  const url=URL.createObjectURL(new Blob([source.join("\n")],{type:"text/javascript"}));
+  function fallback() {
+    jumpWorker?.terminate();
+    jumpWorker=null;
+    jumping=jumpTotal;
+    syncAnimation();
+  }
+  try {
+    const worker=jumpWorker=new Worker(url);
+    worker.onerror=worker.onmessageerror=()=>{ if (jumpWorker===worker) fallback(); };
+    worker.onmessage=({data})=>{
+      if (worker!==jumpWorker) return;
+      if (data.remaining) {
+        jumping=data.remaining;
+        loading();
+        return;
+      }
+      data.camera.stream.route=zoom.stream.route;
+      zoom=Object.setPrototypeOf(data.camera,Pilot.Camera.prototype);
+      Object.setPrototypeOf(zoom.stream,MandelOrbit.Stream.prototype);
+      cancelJump();
+      syncAnimation();
+    };
+    // Landing orbits no longer consult the procedural route. Its generators
+    // cannot be cloned into a worker, so leave them on the original camera.
+    const stream={...zoom.stream,route:null};
+    worker.postMessage({camera:{...zoom,stream,plan:null,choice:null},total:jumpTotal});
+  } catch {
+    fallback();
+  } finally { URL.revokeObjectURL(url); }
+}
+
 function skip(million) {
   if (jumping || lost || !resumeView()) return;
   pending = null;
   flight.save(flight.copy(zoom),motion.fraction,motion.fraction,true);
-  jumping = million ? 1_000_000 : 4096;
+  jumping = jumpTotal = million ? 1_000_000 : 4096;
+  loading();
+  startJump();
   syncAnimation();
 }
 
@@ -378,7 +473,13 @@ function playback(on) {
   syncAnimation();
 }
 
-function pause() { playback(!playing); }
+function pause() {
+  if (!playing && zoom?.stream.forward) {
+    const camera=zoom;
+    return withLoader(()=>{ if (zoom===camera && !playing) playback(true); });
+  }
+  playback(!playing);
+}
 
 function notice(key) {
   noticeKey=key;
@@ -407,14 +508,14 @@ function sharedView(fragment) {
   try {
     saved=Position.decode(fragment);
   } catch {
-    jumping=0;
+    cancelJump();
     playback(false);
     linkError(true);
     return false;
   }
   linkError(false);
   zoom=saved.zoom;
-  jumping=0;
+  cancelJump();
   flight.reset(saved.fraction);
   motion.fraction=saved.fraction;
   motion.rate=saved.rate;
@@ -456,7 +557,9 @@ function snapshot() {
   else paint();
   const name = "Mandelbrot-" + zoom.seed.toString(16) +
     "-2pow" + zoom.depth + "-" + Math.floor(motion.fraction * 1000) + ".png";
-  canvas.toBlob(blob => {
+  const image=new Promise(resolve=>canvas.toBlob(resolve));
+  if (renderer.drawForExport) paint();
+  return image.then(blob=>{
     if (!blob) return;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -464,7 +567,6 @@ function snapshot() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 15000);
   });
-  if (renderer.drawForExport) paint();
 }
 
 function initGraphics() {
@@ -479,13 +581,14 @@ function initGraphics() {
   element("error").textContent = "";
   lost = false;
   preparing=false;
+  loading();
   resize(renderer.mobile);
   if (preparing || playing || jumping) syncAnimation();
 }
 
 element("play").onclick = pause;
 element("rewind").onclick = event => rewind(event.shiftKey);
-element("random").onclick = () => {
+element("random").onclick = () => withLoader(()=>{
   newRoute();
   linkError(false);
   changeSpeed(1);
@@ -496,13 +599,13 @@ element("random").onclick = () => {
     history.replaceState(null,"",url);
   }
   playback(true);
-};
+});
 element("recover").onclick = () => element("random").click();
 element("share").onclick = share;
 element("skip").onclick = event => skip(event.shiftKey);
 element("faster").onclick = () => changeSpeed(2);
 element("slower").onclick = () => changeSpeed(.5);
-element("photo").onclick = snapshot;
+element("photo").onclick = () => withLoader(snapshot);
 element("palette").onclick = () => {
   theme = (theme + 1) % 3;
   document.body.dataset.theme = theme;
@@ -610,7 +713,7 @@ canvas.addEventListener("click", event => {
   const y=(.5-(event.clientY-rect.top)/rect.height)*canvas.height*pixelSize();
   // Save the point under the cursor now. While waiting for a possible
   // double-click the view can cross a doubling or an automatic turn.
-  clickTimer=setTimeout(()=>{
+  clickTimer=setTimeout(()=>withLoader(()=>{
     if (camera!==zoom || jumping || lost || zoom.depth-depth>4n) return;
     const scale=2**(Number(zoom.depth-depth)-f);
     let u=(x+ox)*scale, v=(y+oy)*scale;
@@ -632,7 +735,7 @@ canvas.addEventListener("click", event => {
     for (const animation of marker.getAnimations()) animation.currentTime=0;
     paint();
     if (!playing) notice("aimed");
-  },250);
+  }),250);
 });
 canvas.addEventListener("dblclick", () => {
   clearTimeout(clickTimer);
@@ -641,6 +744,7 @@ canvas.addEventListener("dblclick", () => {
 canvas.addEventListener("webglcontextlost", e => {
   e.preventDefault();
   lost = true;
+  loading();
   errorKey="restoring";
   element("error").textContent = words[errorKey];
   syncAnimation();

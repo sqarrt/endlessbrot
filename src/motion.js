@@ -14,12 +14,25 @@ class Motion {
     });
   }
 
-  step(zoom, now, history) {
-    const elapsed = this.previous === null ? 0 : now - this.previous;
+  step(zoom, now, history, paced=false) {
+    let elapsed = this.previous === null ? 0 : now - this.previous;
+    if (this.previous===null || elapsed>=2000) {
+      this.interval=1000/60;
+      this.delay=0;
+    }
     this.previous = now;
     if (elapsed <= 0) return 0;
     // Do not fast-forward after a sleeping computer or a suspended tab.
     if (elapsed >= 2000) return 0;
+    // Absorb isolated stalls over several frames. Limit catch-up after a
+    // long GPU stall and adapt to sustained changes in the refresh rate.
+    if (paced) {
+      const interval=this.interval || elapsed;
+      this.interval=interval+.15*(Math.min(elapsed,interval*2)-interval);
+      const due=elapsed+(this.delay||0);
+      elapsed=Math.min(due,interval*1.3,elapsed+(this.delay||0)*.12);
+      this.delay=Math.min(65,due-elapsed);
+    }
     this.fraction += elapsed * this.rate / 1000;
     while (this.fraction >= 1) {
       history?.save(history.copy(zoom),1,0);

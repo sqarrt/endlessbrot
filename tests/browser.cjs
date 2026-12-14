@@ -173,7 +173,9 @@ async function run() {
     for (const skip of [false,true]) {
       if (skip) {
         await source.keyboard.press("Shift+ArrowRight");
+        assert.ok(await source.evaluate(()=>!!jumpWorker && !loader.hidden));
         await source.waitForFunction(()=>jumping===0 && zoom.depth===1000042n);
+        assert.ok(await source.evaluate(()=>loader.hidden && zoom instanceof Pilot.Camera));
       }
       const a=await pixels(source);
       assert.equal(a.error,0);
@@ -194,8 +196,24 @@ async function run() {
       await friend.waitForFunction(()=>playing && motion.fraction>.38);
       await friend.keyboard.press("Space");
       await friend.locator("#random").click();
+      await friend.waitForFunction(()=>!tasks);
       assert.deepEqual(await friend.evaluate(()=>[location.hash,location.search,playing,String(zoom.depth)]),["","",true,"0"]);
     }
+    // Cancel a seek by opening another scene and exercise the no-worker path.
+    await friend.evaluate(()=>{
+      playback(false);
+      skip(true);
+      sharedView("#2ajHFQ1o7BMQJCfHo");
+      if(jumpWorker || jumping || !loader.hidden) throw Error("Stale seek");
+      const WorkerClass=window.Worker;
+      try {
+        window.Worker=class { constructor(){throw Error("Worker unavailable");} };
+        skip(false);
+      } finally { window.Worker=WorkerClass; }
+    });
+    await friend.waitForFunction(()=>jumping===0 && loader.hidden);
+    await friend.keyboard.press("ArrowLeft");
+    assert.equal(await friend.evaluate(()=>zoom.depth),9n);
     for (const width of [320,355,360,393,394,467,470,601,610,701,770,841,1280]) {
       await source.setViewportSize({width,height:640});
       const failures=await source.evaluate(()=>{
@@ -339,6 +357,7 @@ async function run() {
     await friend.keyboard.press("Escape");
     const beforeSave=await pixels(friend);
     await friend.locator("nav #save-pin").click();
+    await friend.waitForFunction(()=>!tasks);
     await friend.locator("#save-pin").click();
     assert.equal(await friend.locator("#library").isVisible(),false);
     await friend.keyboard.press("b");
@@ -364,6 +383,7 @@ async function run() {
         await img.decode();
         const a=sample(img);
         card.click();
+        while (tasks) await new Promise(requestAnimationFrame);
         if (playing || !element("invalid").hidden) throw Error("Invalid bookmark");
         paint();
         const b=sample(canvas);
@@ -378,6 +398,7 @@ async function run() {
     await friend.locator("#pins").click();
     assert.equal(await friend.locator("#mine .place").textContent(),"Тест <b> & 🌀");
     await friend.locator("#mine .place").click();
+    await friend.waitForFunction(()=>!tasks);
     assert.deepEqual(await pixels(friend),beforeSave);
     await friend.locator(".erase").click();
     await friend.locator(".erase").click();
@@ -386,11 +407,13 @@ async function run() {
     await friend.setViewportSize({width:320,height:590});
     await friend.locator("#pins").click();
     await pins.first().click();
+    await friend.waitForFunction(()=>!tasks);
     assert.equal(await friend.locator("#library").isVisible(),false);
     assert.equal(await friend.evaluate(()=>playing),false);
     await friend.keyboard.press("Space");
     await friend.waitForFunction(()=>playing && motion.fraction>.3);
     await friend.locator("nav #save-pin").click();
+    await friend.waitForFunction(()=>!tasks);
     assert.ok(await friend.evaluate(()=>playing && !element("library").open));
     await friend.locator("#pins").click();
     assert.equal(await friend.locator("#mine .place").count(),1);
