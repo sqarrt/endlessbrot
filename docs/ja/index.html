@@ -204,6 +204,7 @@ body.idle .locale { pointer-events: none }
 }
 #exponent { font-size: .73em; vertical-align: .48em; color: var(--accent) }
 nav {
+  max-width: calc(100vw - 8px);
   left: 50%;
   bottom: max(26px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
@@ -321,6 +322,17 @@ body.idle nav { transform: translate(-50%, 8px) }
   nav { padding: 4px }
   .brand svg { display: none }
 }
+@media (max-width: 510px) {
+  nav button, #random, #share { width: 36px }
+}
+@media (max-width: 432px) {
+  nav button, #random, #share { width: 32px; padding: 0 }
+  nav { padding-inline: 3px }
+  #speed { min-width: 78px; font-size: 12px }
+}
+@media (max-width: 329px) {
+  nav button, #random, #share { width: 30px }
+}
 @media (max-height: 430px) {
   nav { bottom: 10px }
   header { padding: 12px }
@@ -366,24 +378,13 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
 }
 #library[open] { display: flex; flex-direction: column }
 #library::backdrop { background: #0001 }
-.library-head, #pin-form { display: flex; align-items: center; gap: 8px; justify-content: space-between }
+.library-head { display: flex; align-items: center; gap: 8px; justify-content: space-between }
 .library-head h2 { margin: 0; font-size: 20px; font-weight: 600 }
 #dismiss { border-radius: 50%; font-size: 23px; width: 33px; height: 33px; background: #ffffff10 }
-#pin-form { margin-top: 14px }
-#pin-name {
-  background: #080b1677;
-  border: 1px solid #ffffff28;
-  padding: 0 10px;
-  height: 38px;
-  min-width: 0;
-  flex: 1;
-  border-radius: 12px;
-  font: inherit;
-  color: inherit;
-}
-#pin-name::placeholder { color: #b7bdd3 }
-#pin-name:focus { outline: 1px solid var(--accent) }
-#save-pin { width: auto; max-width: 52%; background: var(--accent); color: #130f21; padding: 0 10px; height: 38px; font-size: 13px; font-weight: 600 }
+.rename { inset-inline-start: 5px; width: 28px; height: 28px }
+.rename svg { width: 15px; height: 15px }
+.rename:enabled:hover { background: #384258 }
+.pin-name { position: absolute; inset: auto 0 0; width: 100%; height: 32px; border: 1px solid var(--accent); background: #131729; color: inherit; border-radius: 8px; padding: 4px 8px; font: inherit }
 #pin-status:not(:empty) { color: var(--accent); margin-top: 8px }
 .collection { overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; margin-top: 8px; padding: 0 4px 4px }
 .collection h3 { font-weight: 500; font-size: 14px; color: #c6cbe2; margin: 9px 0 }
@@ -403,7 +404,7 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
 .place img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover }
 .place span { display: block; padding: 6px 9px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .place sup { vertical-align: .45em; font-size: .76em; margin-inline: 1px 3px }
-.place small, .erase {
+.place small, .rename, .erase {
   position: absolute;
   top: 5px;
   background: #060816c9;
@@ -415,7 +416,6 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
 .erase:enabled:hover, .erase:focus { background: #9c3452 }
 @media (max-height: 440px) {
   #library { padding: 9px }
-  #pin-form { margin-top: 4px }
   .collection { margin-top: 2px }
 }
 
@@ -520,6 +520,9 @@ body.fallback { overflow: auto }
   <button id="photo" aria-keyshortcuts="S">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l2.4-3h7.2L18 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 3 7Z"/><circle cx="12" cy="13" r="4"/></svg>
   </button>
+  <button id="save-pin">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5zM9 10h6m-3-3v6"/></svg>
+  </button>
   <button id="share">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10.6 8-4.1M8 13.4l8 4.1"/><circle cx="5.5" cy="12" r="2.7"/><circle cx="18.5" cy="5.2" r="2.7"/><circle cx="18.5" cy="18.8" r="2.7"/></svg>
     <span>共有</span>
@@ -544,10 +547,6 @@ body.fallback { overflow: auto }
     <h2 id="library-title"></h2>
     <button id="dismiss" autofocus>×</button>
   </div>
-  <form id="pin-form">
-    <input id="pin-name" dir="auto" maxlength="60" autocomplete="off">
-    <button id="save-pin" type="submit">+</button>
-  </form>
   <div role="status" id="pin-status"></div>
   <div class="collection">
     <h3 id="personal"></h3>
@@ -573,6 +572,6 @@ body.fallback { overflow: auto }
     <div class="formula" dir="ltr">z₀ = 0 &nbsp; · &nbsp; zₙ₊₁ = zₙ² + c</div>
     <p>c = −1 なら 0 と −1 が交互に現れます。c = 1 なら 0、1、2、5、26… と続きます。原点からの距離が一度でも 2 を超えると、無限遠に発散します。</p><h2>色や音楽の仕組みは？</h2><p>隣り合う点でも発散が判明するまでの回数は大きく異なります。その差が色の帯を描きます。音量を上げると、同じ脱出時間から生まれた和音が聞こえます。配色を変えても和音は変わりません。</p>
     <h2>どこまで拡大できる？</h2><p>倍率を 1,000 回倍にすると、視野の幅は元のおよそ 10³⁰¹ 分の 1 になります。Endlessbrot は基準軌道からの微小なずれを計算し、境界に沿って進むたびに基準を更新します。これにより通常の浮動小数点精度を超えて拡大できます。</p><footer><a lang="en" dir="auto" href="../">English</a> <a lang="ru" dir="auto" href="../ru/">Русский</a> <a lang="es" dir="auto" href="../es/">Español</a> <a lang="fr" dir="auto" href="../fr/">Français</a> <a lang="de" dir="auto" href="../de/">Deutsch</a> <a lang="pt" dir="auto" href="../pt/">Português</a> <a lang="zh" dir="auto" href="../zh/">简体中文</a> <a lang="ja" dir="auto" href="../ja/">日本語</a> <a lang="hi" dir="auto" href="../hi/">हिन्दी</a> <a lang="ar" dir="auto" href="../ar/">العربية</a></footer></dialog>
-<script src="../viewer.js?v=87e99514610d"></script>
+<script src="../viewer.js?v=fbd9eee42c1e"></script>
 </body>
 </html>

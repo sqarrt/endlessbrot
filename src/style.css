@@ -166,6 +166,7 @@ body.idle .locale { pointer-events: none }
 }
 #exponent { font-size: .73em; vertical-align: .48em; color: var(--accent) }
 nav {
+  max-width: calc(100vw - 8px);
   left: 50%;
   bottom: max(26px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
@@ -283,6 +284,17 @@ body.idle nav { transform: translate(-50%, 8px) }
   nav { padding: 4px }
   .brand svg { display: none }
 }
+@media (max-width: 510px) {
+  nav button, #random, #share { width: 36px }
+}
+@media (max-width: 432px) {
+  nav button, #random, #share { width: 32px; padding: 0 }
+  nav { padding-inline: 3px }
+  #speed { min-width: 78px; font-size: 12px }
+}
+@media (max-width: 329px) {
+  nav button, #random, #share { width: 30px }
+}
 @media (max-height: 430px) {
   nav { bottom: 10px }
   header { padding: 12px }
@@ -328,24 +340,13 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
 }
 #library[open] { display: flex; flex-direction: column }
 #library::backdrop { background: #0001 }
-.library-head, #pin-form { display: flex; align-items: center; gap: 8px; justify-content: space-between }
+.library-head { display: flex; align-items: center; gap: 8px; justify-content: space-between }
 .library-head h2 { margin: 0; font-size: 20px; font-weight: 600 }
 #dismiss { border-radius: 50%; font-size: 23px; width: 33px; height: 33px; background: #ffffff10 }
-#pin-form { margin-top: 14px }
-#pin-name {
-  background: #080b1677;
-  border: 1px solid #ffffff28;
-  padding: 0 10px;
-  height: 38px;
-  min-width: 0;
-  flex: 1;
-  border-radius: 12px;
-  font: inherit;
-  color: inherit;
-}
-#pin-name::placeholder { color: #b7bdd3 }
-#pin-name:focus { outline: 1px solid var(--accent) }
-#save-pin { width: auto; max-width: 52%; background: var(--accent); color: #130f21; padding: 0 10px; height: 38px; font-size: 13px; font-weight: 600 }
+.rename { inset-inline-start: 5px; width: 28px; height: 28px }
+.rename svg { width: 15px; height: 15px }
+.rename:enabled:hover { background: #384258 }
+.pin-name { position: absolute; inset: auto 0 0; width: 100%; height: 32px; border: 1px solid var(--accent); background: #131729; color: inherit; border-radius: 8px; padding: 4px 8px; font: inherit }
 #pin-status:not(:empty) { color: var(--accent); margin-top: 8px }
 .collection { overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; margin-top: 8px; padding: 0 4px 4px }
 .collection h3 { font-weight: 500; font-size: 14px; color: #c6cbe2; margin: 9px 0 }
@@ -365,7 +366,7 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
 .place img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover }
 .place span { display: block; padding: 6px 9px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .place sup { vertical-align: .45em; font-size: .76em; margin-inline: 1px 3px }
-.place small, .erase {
+.place small, .rename, .erase {
   position: absolute;
   top: 5px;
   background: #060816c9;
@@ -377,6 +378,5 @@ body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
 .erase:enabled:hover, .erase:focus { background: #9c3452 }
 @media (max-height: 440px) {
   #library { padding: 9px }
-  #pin-form { margin-top: 4px }
   .collection { margin-top: 2px }
 }

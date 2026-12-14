@@ -2466,36 +2466,34 @@ const places=[
 ;
 const bookmarks=(()=>{
   const translations={
-    en:"Bookmarks|Save frame|Name (optional)|My places|Editor's picks|Remove|Remove?|Close|Already saved|Could not save. Check browser storage.",
-    ru:"Закладки|Сохранить кадр|Название (необязательно)|Мои места|Подборка|Удалить|Удалить?|Закрыть|Уже сохранено|Не удалось сохранить. Проверьте хранилище браузера.",
-    es:"Marcadores|Guardar vista|Nombre (opcional)|Mis lugares|Selección|Eliminar|¿Eliminar?|Cerrar|Ya guardado|No se pudo guardar. Revisa el almacenamiento del navegador.",
-    fr:"Favoris|Enregistrer la vue|Nom (facultatif)|Mes lieux|Sélection|Supprimer|Supprimer ?|Fermer|Déjà enregistré|Échec de l’enregistrement. Vérifiez le stockage du navigateur.",
-    de:"Lesezeichen|Ansicht speichern|Name (optional)|Meine Orte|Auswahl|Entfernen|Entfernen?|Schließen|Schon gespeichert|Speichern fehlgeschlagen. Prüfe den Browserspeicher.",
-    pt:"Favoritos|Salvar imagem|Nome (opcional)|Meus lugares|Seleção|Excluir|Excluir?|Fechar|Já salvo|Não foi possível salvar. Verifique o armazenamento do navegador.",
-    zh:"书签|保存画面|名称（可选）|我的收藏|精选|删除|确认删除？|关闭|已保存|无法保存，请检查浏览器存储空间。",
-    ja:"ブックマーク|画面を保存|名前（任意）|お気に入り|おすすめ|削除|削除しますか？|閉じる|保存済み|保存できません。ブラウザのストレージを確認してください。",
-    hi:"बुकमार्क|दृश्य सहेजें|नाम (वैकल्पिक)|मेरी जगहें|चुनिंदा जगहें|हटाएँ|हटाएँ?|बंद करें|पहले से सहेजा है|सहेजा नहीं जा सका। ब्राउज़र का स्टोरेज जाँचें।",
-    ar:"الإشارات المرجعية|حفظ المشهد|الاسم (اختياري)|أماكني|مختارات|حذف|حذف؟|إغلاق|محفوظ بالفعل|تعذر الحفظ. تحقق من مساحة التخزين في المتصفح."
+    en:"Bookmarks|Add bookmark|Rename|My places|Editor's picks|Remove|Remove?|Close|Already saved|Could not save. Check browser storage.|Bookmark saved",
+    ru:"Закладки|Добавить закладку|Переименовать|Мои места|Подборка|Удалить|Удалить?|Закрыть|Уже сохранено|Не удалось сохранить. Проверьте хранилище браузера.|Закладка сохранена",
+    es:"Marcadores|Añadir marcador|Renombrar|Mis lugares|Selección|Eliminar|¿Eliminar?|Cerrar|Ya guardado|No se pudo guardar. Revisa el almacenamiento del navegador.|Marcador guardado",
+    fr:"Favoris|Ajouter aux favoris|Renommer|Mes lieux|Sélection|Supprimer|Supprimer ?|Fermer|Déjà enregistré|Échec de l’enregistrement. Vérifiez le stockage du navigateur.|Favori enregistré",
+    de:"Lesezeichen|Lesezeichen hinzufügen|Umbenennen|Meine Orte|Auswahl|Entfernen|Entfernen?|Schließen|Schon gespeichert|Speichern fehlgeschlagen. Prüfe den Browserspeicher.|Lesezeichen gespeichert",
+    pt:"Favoritos|Adicionar aos favoritos|Renomear|Meus lugares|Seleção|Excluir|Excluir?|Fechar|Já salvo|Não foi possível salvar. Verifique o armazenamento do navegador.|Favorito salvo",
+    zh:"书签|添加书签|重命名|我的收藏|精选|删除|确认删除？|关闭|已保存|无法保存，请检查浏览器存储空间。|书签已保存",
+    ja:"ブックマーク|ブックマークに追加|名前を変更|お気に入り|おすすめ|削除|削除しますか？|閉じる|保存済み|保存できません。ブラウザのストレージを確認してください。|保存しました",
+    hi:"बुकमार्क|बुकमार्क जोड़ें|नाम बदलें|मेरी जगहें|चुनिंदा जगहें|हटाएँ|हटाएँ?|बंद करें|पहले से सहेजा है|सहेजा नहीं जा सका। ब्राउज़र का स्टोरेज जाँचें।|बुकमार्क सहेजा गया",
+    ar:"الإشارات المرجعية|إضافة إشارة مرجعية|تغيير الاسم|أماكني|مختارات|حذف|حذف؟|إغلاق|محفوظ بالفعل|تعذر الحفظ. تحقق من مساحة التخزين في المتصفح.|تم الحفظ"
   };
   const key="endlessbrot.bookmarks.v1";
   const get=id=>document.getElementById(id);
-  const panel=get("library"), input=get("pin-name"), status=get("pin-status");
+  const panel=get("library"), status=get("pin-status");
   const collection=panel.querySelector(".collection");
   let labels, resume=false, active=null;
 
   function localize(code) {
     labels=translations[code].split("|");
-    const [title,save,placeholder,mine,picks,,,close]=labels;
+    const [title,save,,mine,picks,,,close]=labels;
     get("library-title").textContent=title;
     get("personal").textContent=mine;
     get("featured").textContent=picks;
-    input.placeholder=placeholder;
-    input.setAttribute("aria-label",placeholder);
     for(const [id,text] of [["pins",title+" (B)"],["dismiss",close],["save-pin",save]]) {
       get(id).title=text;
       get(id).setAttribute("aria-label",text);
     }
-    get("save-pin").textContent="+ "+save;
+    Object.assign(languages[code],{pinSaved:labels[10],pinExists:labels[8],pinError:labels[9]});
   }
 
   function read() {
@@ -2511,8 +2509,12 @@ const bookmarks=(()=>{
       if (!rows) return;
       localStorage.setItem(key,JSON.stringify(rows));
       status.textContent="";
-      personal(rows);
-    } catch { status.textContent=labels[9]; }
+      if (panel.open) personal(rows);
+      else notice("pinSaved");
+    } catch {
+      if (panel.open) status.textContent=labels[9];
+      else notice("pinError");
+    }
   }
   function select(id) {
     active=id;
@@ -2524,7 +2526,6 @@ const bookmarks=(()=>{
     if (!sharedView(id)) { panel.close(); return; }
     resume=false;
     marker.hidden=true;
-    input.value="";
     status.textContent="";
     select(id);
     // Keep the address in sync even when a visitor arrived via another frame.
@@ -2558,6 +2559,35 @@ const bookmarks=(()=>{
     card.append(img,label);
     box.append(card);
     if (own) {
+      const rename=document.createElement("button");
+      rename.className="rename";
+      rename.title=labels[2];
+      rename.setAttribute("aria-label",labels[2]+" · "+row.name);
+      rename.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4-12 12-5 1zM14 6l4 4"/></svg>';
+      rename.onclick=()=>{
+        const field=document.createElement("input");
+        field.className="pin-name";
+        field.maxLength=60;
+        field.dir="auto";
+        field.value=row.name;
+        field.setAttribute("aria-label",labels[2]);
+        field.onkeydown=e=>{
+          if (e.isComposing || !["Enter","Escape"].includes(e.key)) return;
+          e.preventDefault();
+          if (e.key==="Escape") field.value=row.name;
+          field.blur();
+        };
+        field.onblur=()=>{
+          const name=field.value.trim();
+          field.remove();
+          if (name && name!==row.name)
+            change(rows=>rows.map(item=>item.id===row.id ? {...item,name} : item));
+        };
+        box.append(field);
+        field.select();
+        field.focus();
+      };
+      box.append(rename);
       const remove=document.createElement("button");
       remove.className="erase";
       remove.title=labels[5];
@@ -2591,11 +2621,12 @@ const bookmarks=(()=>{
   window.addEventListener("storage",event=>{
     if (panel.open && (!event.key || event.key===key)) refresh();
   });
-  get("pin-form").onsubmit=event=>{
-    event.preventDefault();
+  get("save-pin").onclick=()=>{
+    if (jumping) { notice("wait"); return; }
+    if (!zoom || lost) return;
     const id=Position.encode(zoom,motion.fraction,motion.rate,theme);
     change(rows=>{
-      if (rows.some(row=>row.id===id)) { status.textContent=labels[8]; return; }
+      if (rows.some(row=>row.id===id)) { notice("pinExists"); return; }
       // WebGL's default drawing buffer is only valid during the draw task.
       const thumb=document.createElement("canvas");
       thumb.width=224;
@@ -2606,14 +2637,10 @@ const bookmarks=(()=>{
       const w=canvas.width*scale,h=canvas.height*scale;
       ctx.drawImage(canvas,(thumb.width-w)/2,(thumb.height-h)/2,w,h);
       const [m,e]=motion.label(zoom.depth);
-      const name=input.value.trim() || (e ? m+"^"+e+"×" : m);
+      const name=e ? m+"^"+e+"×" : m;
       return [{id,name,preview:thumb.toDataURL("image/webp",.78)},...rows];
     });
-    if (!status.textContent) {
-      collection.scrollTop=0;
-      input.value="";
-      select(id);
-    }
+    collection.scrollTop=0;
   };
   get("pins").onclick=()=>{
     if (jumping) { notice("wait"); return; }
@@ -2621,7 +2648,6 @@ const bookmarks=(()=>{
     clearTimeout(clickTimer);
     resume=playing;
     if (playing) playback(false);
-    input.value="";
     status.textContent="";
     active=Position.encode(zoom,motion.fraction,motion.rate,theme);
     refresh();
@@ -2638,7 +2664,7 @@ const bookmarks=(()=>{
   };
   panel.onkeydown=event=>{
     event.stopPropagation();
-    if (event.code==="KeyB" && event.target!==input && !event.repeat) panel.close();
+    if (event.code==="KeyB" && event.target.tagName!=="INPUT" && !event.repeat) panel.close();
   };
   panel.onclose=()=>{ if (resume && !lost) playback(true); };
   return {localize};
@@ -3365,6 +3391,9 @@ document.onkeydown = event => {
     label();
   } else if (event.code === "Tab") show();
 };
+document.querySelector(".extras").addEventListener("click",event=>{
+  if (event.detail) event.target.closest("button")?.blur();
+},true);
 controls.addEventListener("click", e => {
   if (e.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
   show();

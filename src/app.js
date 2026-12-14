@@ -507,6 +507,9 @@ document.onkeydown = event => {
     label();
   } else if (event.code === "Tab") show();
 };
+document.querySelector(".extras").addEventListener("click",event=>{
+  if (event.detail) event.target.closest("button")?.blur();
+},true);
 controls.addEventListener("click", e => {
   if (e.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
   show();

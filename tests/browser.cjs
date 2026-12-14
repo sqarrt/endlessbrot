@@ -186,7 +186,7 @@ async function run() {
             return before.left!==after.left || before.top!==after.top;
           });
           label();
-          if (r.left<0 || r.right>innerWidth || r.bottom>innerHeight ||
+          if (r.left<0 || r.right>innerWidth || r.bottom>innerHeight || controls.scrollWidth>controls.clientWidth+1 ||
               shifted || brand.right>=slider.left || slider.right>=menu.left ||
               scale.left<0 || scale.right>=slider.left || (scale.top<brand.bottom && scale.left<=brand.right) ||
               document.documentElement.lang!==code || document.dir!==(code==="ar"?"rtl":"ltr") ||
@@ -299,15 +299,17 @@ async function run() {
     assert.equal(await friend.locator("#guide h1").textContent(),"Путешествие по множеству Мандельброта");
     await friend.locator(".scenes img").evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
     await friend.keyboard.press("Escape");
+    const beforeSave=await pixels(friend);
+    await friend.locator("nav #save-pin").click();
+    await friend.locator("#save-pin").click();
+    assert.equal(await friend.locator("#library").isVisible(),false);
     await friend.keyboard.press("b");
     const pins=friend.locator("#picks .place");
     assert.equal(await pins.count(),20);
-    const beforeSave=await pixels(friend);
-    await friend.locator("#pin-name").fill("Тест <b> & 🌀");
-    await friend.locator("#save-pin").click();
     assert.equal(await friend.locator("#mine .place").count(),1);
-    await friend.locator("#save-pin").click();
-    assert.equal(await friend.locator("#mine .place").count(),1);
+    await friend.locator(".rename").click();
+    await friend.locator(".pin-name").fill("Тест <b> & 🌀");
+    await friend.locator(".pin-name").press("Enter");
     const distances=await friend.evaluate(async()=>{
       const diff=[];
       const t=document.createElement("canvas");
@@ -347,6 +349,12 @@ async function run() {
     await pins.first().click();
     assert.equal(await friend.locator("#library").isVisible(),false);
     assert.equal(await friend.evaluate(()=>playing),false);
+    await friend.keyboard.press("Space");
+    await friend.waitForFunction(()=>playing && motion.fraction>.3);
+    await friend.locator("nav #save-pin").click();
+    assert.ok(await friend.evaluate(()=>playing && !element("library").open));
+    await friend.locator("#pins").click();
+    assert.equal(await friend.locator("#mine .place").count(),1);
     const noJS=await browser.newPage({javaScriptEnabled:false});
     await noJS.goto(url+"ru/");
     assert.ok(await noJS.locator("#guide h1").isVisible());
