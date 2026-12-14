@@ -1,7 +1,7 @@
 // WebGL2 only sees a local chart. No global coordinate or zoom exponent
 // is packed into a 32-bit uniform.
 class FractalRenderer {
-  constructor(canvas, tail) {
+  constructor(canvas, tail, fragment=FractalRenderer.fragment) {
     const gl = canvas.getContext("webgl2", {
       alpha: false, antialias: false, depth: false, stencil: false,
       powerPreference: "high-performance", preserveDrawingBuffer: false
@@ -10,9 +10,33 @@ class FractalRenderer {
     this.gl = gl;
     this.tail = tail;
     this.rows = new Float32Array(4 * (tail + 1));
+    const program = this.program = FractalRenderer.compile(gl,fragment);
+    gl.useProgram(program);
+    gl.disable(gl.DITHER);
+    this.u = {};
+    for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
+                       "mask", "masked", "tail", "horizon", "theme", "orbit", "first"]) {
+      this.u[key] = gl.getUniformLocation(program, key);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.orbitTexture=gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, tail + 1, 2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.u.orbit, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.maskTexture=gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, Pilot.maskSize, Pilot.maskSize);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(this.u.mask, 1);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  static compile(gl,fragment) {
     const program = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, FractalRenderer.vertex],
-                                 [gl.FRAGMENT_SHADER, FractalRenderer.fragment]]) {
+                                 [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
@@ -26,25 +50,23 @@ class FractalRenderer {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       throw new Error(gl.getProgramInfoLog(program));
     }
-    gl.useProgram(program);
-    gl.disable(gl.DITHER);
-    this.u = {};
-    for (const key of ["size", "a", "b", "t", "scale", "dc", "offset", "phase",
-                       "mask", "masked", "tail", "horizon", "theme", "orbit", "first"]) {
-      this.u[key] = gl.getUniformLocation(program, key);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32F, tail + 1, 2);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.uniform1i(this.u.orbit, 0);
+    return program;
+  }
+
+  bind() {
+    const {gl}=this;
+    gl.useProgram(this.program);
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, Pilot.maskSize, Pilot.maskSize);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.uniform1i(this.u.mask, 1);
+    gl.bindTexture(gl.TEXTURE_2D,this.maskTexture);
     gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,this.orbitTexture);
+  }
+
+  dispose() {
+    const {gl}=this;
+    gl.deleteProgram(this.program);
+    gl.deleteTexture(this.orbitTexture);
+    gl.deleteTexture(this.maskTexture);
   }
 
   updateMask(zoom) {
@@ -115,7 +137,7 @@ class FractalRenderer {
     gl_Position = vec4(p, 0., 1.);
   }`;
 
-  static fragment = `#version 300 es
+  static sampling = `#version 300 es
   precision highp float;
   precision highp int;
   uniform highp sampler2D orbit, mask;
@@ -159,7 +181,9 @@ class FractalRenderer {
     return mix(col, dark, smoothstep(.71, 1., q));
   }
 
+  float escapeRadius;
   vec3 sampleSet(vec2 frag) {
+    escapeRadius=0.;
     float pixel = 2. * max(1.30 / size.y, 1.62 / size.x);
     vec2 u = ((frag - size * .5) * pixel + offset) * scale;
     if (masked && all(lessThan(abs(u),vec2(2.5))) &&
@@ -215,6 +239,7 @@ class FractalRenderer {
     normal /= max(length(normal), 1e-20);
     float light = clamp(.5 + .5 * dot(normal, vec2(-.6, .8)), 0., 1.);
     float radius = sqrt(distance);
+    escapeRadius=radius;
     float glow = exp(-1.52 * radius);
     vec3 col = palette(n);
     col *= .67 + .48 * light;
@@ -229,9 +254,12 @@ class FractalRenderer {
     return mix(ink, shaded, smoothstep(0., 128., horizon - float(i)));
   }
 
+  `;
+
+  static fragment = FractalRenderer.sampling + `
   void main() {
     vec2 p = gl_FragCoord.xy;
-    // Rotated grid, identical in flight, on pause and for exports.
+    // Reference path for exports and devices without room for the grids.
     vec3 c = .25 * (sampleSet(p + vec2(-.125, -.375)) + sampleSet(p + vec2(.375, -.125))
                  + sampleSet(p + vec2(.125, .375)) + sampleSet(p + vec2(-.375, .125)));
     float noise = fract(52.982 * fract(dot(p, vec2(.06711056, .00583715))));

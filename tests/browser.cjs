@@ -99,10 +99,13 @@ async function run() {
     const transition=await source.evaluate(()=>{
       const z=new Pilot.Camera(Director.pick(51,"island"));
       while (z.depth<15n) z.double();
-      const {gl}=renderer;
+      const surface=document.createElement("canvas");
+      surface.width=canvas.width; surface.height=canvas.height;
+      const direct=new FractalRenderer(surface,tail);
+      const {gl}=direct;
       function read(f,complete=false) {
-        if (complete) gl.uniform1i(renderer.u.masked,0);
-        renderer.draw(z,f,1);
+        if (complete) gl.uniform1i(direct.u.masked,0);
+        direct.draw(z,f,1);
         const pixels=new Uint8Array(canvas.width*canvas.height*4);
         gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
         return pixels;

@@ -7,7 +7,7 @@ const motion = new Motion();
 const tail = Pilot.renderTail;
 let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
-let screenWidth = 0, screenHeight = 0;
+let screenWidth = 0, screenHeight = 0, preparing = false;
 
 const volume=element("volume");
 let ambience, suspendTimer, nextSound=0, lastVolume=45;
@@ -86,24 +86,33 @@ function label() {
   if (e.textContent !== exponent) e.textContent = exponent;
 }
 
-function paint() {
+function paint(progressive=false) {
   if (!zoom || !renderer || lost) return;
   const w = Math.max(1, Math.round(screenWidth));
   const h = Math.max(1, Math.round(screenHeight));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
-  renderer.draw(zoom, motion.fraction, theme);
+  try {
+    preparing=renderer.draw(zoom, motion.fraction, theme,progressive)===false;
+    if (preparing) return;
+  } catch (error) {
+    if (!(renderer instanceof ZoomCache) || !(error instanceof GridUnavailable)) throw error;
+    preparing=false;
+    renderer.dispose();
+    renderer=new FractalRenderer(canvas,tail);
+    renderer.draw(zoom,motion.fraction,theme);
+  }
   if (!marker.hidden) placeMarker();
   label();
 }
 
-function resize() {
+function resize(progressive=false) {
   if (!renderer || lost) return;
   const dpi = Math.min(devicePixelRatio, maxSize[0] / Math.max(1, innerWidth),
                        maxSize[1] / Math.max(1, innerHeight));
   screenWidth = innerWidth * dpi;
   screenHeight = innerHeight * dpi;
-  paint();
+  paint(progressive===true);
 }
 
 function newRoute() {
@@ -178,7 +187,9 @@ function scoutAhead() {
 // The renderer computes the same mask locally after seeks or late replies.
 function forecastMask() {
   const depth=zoom.depth+1n, revision=zoom.stream.revision;
-  if (!scoutWorker || depth>=zoom.nextTurn) return;
+  // The cached view can cross a doubling before the first new grid starts.
+  // Keep the worker's mask until the renderer has consumed it.
+  if (!scoutWorker || renderer.depth!==zoom.depth || depth>=zoom.nextTurn) return;
   if (forecast?.camera===zoom && forecast.depth===depth && forecast.revision===revision) return;
   forecast={camera:zoom,depth,revision,id:++serial};
   scoutWorker.postMessage({id:serial,predictMask:true,q:Pilot.predict(zoom,1)});
@@ -187,6 +198,15 @@ function forecastMask() {
 function frame(now) {
   request = 0;
   if (document.hidden || lost) return;
+  if (renderer.busy?.(now)) {
+    request=requestAnimationFrame(frame);
+    return;
+  }
+  if (preparing) {
+    paint(true);
+    if (preparing || playing || jumping) request=requestAnimationFrame(frame);
+    return;
+  }
   if (jumping) {
     // Keep input responsive during long, explicitly requested seeks.
     const until = performance.now() + 10;
@@ -224,7 +244,7 @@ function syncAnimation() {
   request = 0;
   motion.previous = null;
   if (!zoom || !renderer || document.hidden || lost) return;
-  if (playing || jumping) request = requestAnimationFrame(frame);
+  if (preparing || playing || jumping) request = requestAnimationFrame(frame);
   else paint();
 }
 
@@ -397,7 +417,9 @@ async function share() {
 }
 
 function snapshot() {
-  paint();
+  if (!zoom || lost || jumping) return;
+  if (renderer.drawForExport) renderer.drawForExport(zoom,motion.fraction,theme);
+  else paint();
   const name = "Mandelbrot-" + zoom.seed.toString(16) +
     "-2pow" + zoom.depth + "-" + Math.floor(motion.fraction * 1000) + ".png";
   canvas.toBlob(blob => {
@@ -408,16 +430,23 @@ function snapshot() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 15000);
   });
+  if (renderer.drawForExport) paint();
 }
 
 function initGraphics() {
-  renderer = new FractalRenderer(canvas, tail);
+  try {
+    renderer = new ZoomCache(canvas,tail,matchMedia("(pointer: coarse)").matches);
+  } catch (error) {
+    if (!canvas.getContext("webgl2") || canvas.getContext("webgl2").isContextLost()) throw error;
+    renderer = new FractalRenderer(canvas,tail);
+  }
   maxSize = renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS);
   errorKey=null;
   element("error").textContent = "";
   lost = false;
-  resize();
-  if (playing || jumping) syncAnimation();
+  preparing=false;
+  resize(renderer.mobile);
+  if (preparing || playing || jumping) syncAnimation();
 }
 
 element("play").onclick = pause;
