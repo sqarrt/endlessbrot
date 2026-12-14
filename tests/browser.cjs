@@ -23,10 +23,17 @@ async function pixels(page) {
 async function run() {
   let url=process.argv[2], server;
   if (!url) {
-    const site=readFileSync("docs/index.html");
     server=createServer((req,res)=>{
-      res.setHeader("Content-Type","text/html; charset=utf-8");
-      res.end(site);
+      const file=new URL(req.url,"http://localhost").pathname.slice("/endlessbrot/".length);
+      const path=file.endsWith("/") || !file ? file+"index.html" : file;
+      if (!/^(?:(?:[a-z]{2}|places)\/)?[\w.-]+\.(html|js|jpg|svg|png|webp|xml)$/.test(path)) {
+        res.writeHead(404).end();
+        return;
+      }
+      const types={webp:"image/webp",xml:"application/xml",html:"text/html",js:"text/javascript",jpg:"image/jpeg",svg:"image/svg+xml",png:"image/png"};
+      res.setHeader("Content-Type",types[path.split(".").pop()]);
+      try { res.end(readFileSync("docs/"+path)); }
+      catch { res.writeHead(404).end(); }
     });
     await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
     url="http://127.0.0.1:"+server.address().port+"/endlessbrot/";
@@ -287,6 +294,69 @@ async function run() {
     await friend.mouse.dblclick(351,252);
     await friend.waitForTimeout(360);
     assert.equal(await friend.evaluate(()=>zoom.tour.aims.length),count);
+    await friend.goto(url+"ru/?p="+mini);
+    await friend.locator("#book").click();
+    assert.equal(await friend.locator("#guide h1").textContent(),"Путешествие по множеству Мандельброта");
+    await friend.locator(".scenes img").evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
+    await friend.keyboard.press("Escape");
+    await friend.keyboard.press("b");
+    const pins=friend.locator("#picks .place");
+    assert.equal(await pins.count(),20);
+    const beforeSave=await pixels(friend);
+    await friend.locator("#pin-name").fill("Тест <b> & 🌀");
+    await friend.locator("#save-pin").click();
+    assert.equal(await friend.locator("#mine .place").count(),1);
+    await friend.locator("#save-pin").click();
+    assert.equal(await friend.locator("#mine .place").count(),1);
+    const distances=await friend.evaluate(async()=>{
+      const diff=[];
+      const t=document.createElement("canvas");
+      t.width=224;
+      t.height=126;
+      const ctx=t.getContext("2d",{willReadFrequently:true});
+      function sample(image) {
+        ctx.drawImage(image,0,0,t.width,t.height);
+        return ctx.getImageData(0,0,t.width,t.height).data;
+      }
+      for (const card of document.querySelectorAll("#picks .place")) {
+        const img=card.querySelector("img");
+        img.loading="eager";
+        await img.decode();
+        const a=sample(img);
+        card.click();
+        if (playing || !element("invalid").hidden) throw Error("Invalid bookmark");
+        paint();
+        const b=sample(canvas);
+        diff.push(Math.round(b.reduce((sum,n,i)=>sum+Math.abs(n-a[i]),0)/a.length));
+      }
+      return diff;
+    });
+    console.log("Bookmark preview mean channel errors",distances);
+    assert.ok(Math.max(...distances)<22);
+    await friend.reload();
+    await friend.locator("#pins").click();
+    assert.equal(await friend.locator("#mine .place").textContent(),"Тест <b> & 🌀");
+    await friend.locator("#mine .place").click();
+    assert.deepEqual(await pixels(friend),beforeSave);
+    await friend.locator(".erase").click();
+    await friend.locator(".erase").click();
+    assert.equal(await friend.locator("#mine .place").count(),0);
+    await friend.keyboard.press("Escape");
+    await friend.setViewportSize({width:320,height:590});
+    await friend.locator("#pins").click();
+    await pins.first().click();
+    assert.equal(await friend.locator("#library").isVisible(),false);
+    assert.equal(await friend.evaluate(()=>playing),false);
+    const noJS=await browser.newPage({javaScriptEnabled:false});
+    await noJS.goto(url+"ru/");
+    assert.ok(await noJS.locator("#guide h1").isVisible());
+    await noJS.close();
+    const noGPU=await browser.newPage();
+    await noGPU.addInitScript(()=>{ HTMLCanvasElement.prototype.getContext=()=>null; });
+    await noGPU.goto(url+"de/");
+    assert.ok(await noGPU.locator("#guide h1").isVisible());
+    assert.ok(await noGPU.locator("#error").isVisible());
+    await noGPU.close();
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

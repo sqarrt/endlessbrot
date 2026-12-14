@@ -226,7 +226,7 @@ body.idle nav { transform: translate(-50%, 8px) }
   background: #080f1cee;
   box-shadow: 0 8px 36px #0005;
 }
-#invalid h1 { margin: 0; font-size: 19px }
+#invalid h2 { margin: 0; font-size: 19px }
 #invalid p { color: #cbd6e8; line-height: 1.55; margin: 12px 0 20px }
 #recover { width: auto; padding: 0 18px; color: #09141b; background: var(--accent) }
 #notice {
@@ -289,4 +289,94 @@ body.idle nav { transform: translate(-50%, 8px) }
 }
 @media (prefers-reduced-motion: reduce) {
   header, nav, button { transition: none }
+}
+
+.extras {
+  position: fixed;
+  bottom: max(36px, env(safe-area-inset-bottom));
+  left: clamp(18px, 2.4vw, 36px);
+  display: flex;
+  gap: 8px;
+  transition: opacity .32s;
+}
+.extras button {
+  border-radius: 50%;
+  border: 1px solid #ffffff26;
+  background: #080f1cbb;
+}
+.extras button:hover { background: #101729ed; color: var(--accent) }
+body.idle .extras:not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
+@media (max-width: 1150px) {
+  .extras { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 76px) }
+  .extras button { width: 34px; height: 34px }
+}
+#library {
+  width: min(386px,96vw);
+  height: min(790px,94dvh);
+  max-width: 96vw;
+  max-height: 94dvh;
+  margin: auto;
+  inset-inline-end: auto;
+  inset-inline-start: min(2vw,24px);
+  padding: 16px;
+  border: 1px solid #ffffff32;
+  border-radius: 23px;
+  background: linear-gradient(150deg,#1b1b2ef7,#090d19f7);
+  color: #f2f7ff;
+  box-shadow: 0 16px 70px #0009;
+  overflow: hidden;
+}
+#library[open] { display: flex; flex-direction: column }
+#library::backdrop { background: #0001 }
+.library-head, #pin-form { display: flex; align-items: center; gap: 8px; justify-content: space-between }
+.library-head h2 { margin: 0; font-size: 20px; font-weight: 600 }
+#dismiss { border-radius: 50%; font-size: 23px; width: 33px; height: 33px; background: #ffffff10 }
+#pin-form { margin-top: 14px }
+#pin-name {
+  background: #080b1677;
+  border: 1px solid #ffffff28;
+  padding: 0 10px;
+  height: 38px;
+  min-width: 0;
+  flex: 1;
+  border-radius: 12px;
+  font: inherit;
+  color: inherit;
+}
+#pin-name::placeholder { color: #b7bdd3 }
+#pin-name:focus { outline: 1px solid var(--accent) }
+#save-pin { width: auto; max-width: 52%; background: var(--accent); color: #130f21; padding: 0 10px; height: 38px; font-size: 13px; font-weight: 600 }
+#pin-status:not(:empty) { color: var(--accent); margin-top: 8px }
+.collection { overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; margin-top: 8px; padding: 0 4px 4px }
+.collection h3 { font-weight: 500; font-size: 14px; color: #c6cbe2; margin: 9px 0 }
+#picks, #mine { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+.collection div > div { position: relative; min-width: 0 }
+.place {
+  display: block;
+  width: 100%;
+  height: auto;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ffffff18;
+  padding: 0;
+  background: #ffffff06;
+}
+.place[aria-current="true"], .place:hover { border-color: var(--accent); color: var(--accent) }
+.place img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover }
+.place span { display: block; padding: 6px 9px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.place sup { vertical-align: .45em; font-size: .76em; margin-inline: 1px 3px }
+.place small, .erase {
+  position: absolute;
+  top: 5px;
+  background: #060816c9;
+  border-radius: 12px;
+  padding: 3px 7px;
+}
+.place small { inset-inline-start: 5px; font-size: 11px }
+.erase { inset-inline-end: 5px; font-size: 15px; width: auto; min-width: 28px; height: 28px }
+.erase:enabled:hover, .erase:focus { background: #9c3452 }
+@media (max-height: 440px) {
+  #library { padding: 9px }
+  #pin-form { margin-top: 4px }
+  .collection { margin-top: 2px }
 }

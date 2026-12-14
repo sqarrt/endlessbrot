@@ -264,6 +264,8 @@ for (const [code,dict] of Object.entries(languages)) {
 function localize(code) {
   if (!Object.hasOwn(languages,code)) code="en";
   words=languages[code];
+  bookmarks.localize(code);
+  guideLanguage(code);
   language.value=code;
   for (const option of languageMenu.children) option.setAttribute("aria-checked",String(option.value===code));
   document.documentElement.lang=code;
@@ -285,7 +287,7 @@ function localize(code) {
   setAction("play",playing ? words.pause : words.resume,words.space);
   setAction("full",document.fullscreenElement ? words.exit : words.full,"F");
   element("recover").textContent=words.random;
-  element("invalid").querySelector("h1").textContent=words.invalid;
+  element("invalid").querySelector("h2").textContent=words.invalid;
   element("invalid").querySelector("p").textContent=words.help;
   motion.setLocale(code);
   changeSpeed(1);
@@ -307,7 +309,6 @@ languageMenu.onclick=event=>{
   if (!option) return;
   localize(option.value);
   try { localStorage.setItem("endlessbrot.language",option.value); } catch {}
-  window.chrome?.webview?.postMessage(option.value);
   toggleLanguages(false,!event.detail);
 };
 document.addEventListener("click",event=>{
@@ -377,12 +378,12 @@ function sharedView(fragment) {
 async function share() {
   if (jumping) { notice("wait"); return; }
   const site=/^https?:$/.test(location.protocol)
-    ? location.origin+location.pathname : "https://sqarrt.github.io/endlessbrot/";
+    ? new URL(document.body.dataset.root || "./",location.href).href : "https://sqarrt.github.io/endlessbrot/";
   const url=site+"?p="+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
   try {
     await navigator.clipboard.writeText(url);
   } catch {
-    // The local WebView and some browsers don't expose the async API.
+    // Some browsers don't expose the async API.
     const field=document.createElement("textarea");
     field.value=url;
     field.readOnly=true;
@@ -454,6 +455,7 @@ document.onfullscreenchange = () => {
   resize();
 };
 document.onkeydown = event => {
+  if (event.target.closest?.(".extras") && event.code==="Space") return;
   if (event.target===volume && event.code!=="KeyM") return;
   if (!languageMenu.hidden) {
     const items=Array.from(languageMenu.children);
@@ -473,6 +475,11 @@ document.onkeydown = event => {
   }
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
+  if (event.code==="KeyB") {
+    event.preventDefault();
+    if (!event.repeat) element("pins").click();
+    return;
+  }
   if (event.code==="KeyM") {
     event.preventDefault();
     if (!event.repeat) {
@@ -603,5 +610,6 @@ try {
   controls.hidden = true;
   errorKey=renderer ? "failure" : "graphics";
   element("error").textContent = words[errorKey];
+  if (element("guide")) document.body.classList.add("fallback");
   console.error(error);
 }

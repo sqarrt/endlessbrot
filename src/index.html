@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
 <title>Endlessbrot by sqarrt</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -75,13 +75,39 @@
     </svg>
   </button>
 </nav>
+<div class="extras">
+  <button id="pins" aria-haspopup="dialog" aria-controls="library" aria-keyshortcuts="B">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5z"/></svg>
+  </button>
+  <button id="book" aria-label="Guide" aria-haspopup="dialog" aria-controls="guide">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+</button>
+</div>
+<dialog id="library" aria-labelledby="library-title">
+  <div class="library-head">
+    <h2 id="library-title"></h2>
+    <button id="dismiss" autofocus>×</button>
+  </div>
+  <form id="pin-form">
+    <input id="pin-name" dir="auto" maxlength="60" autocomplete="off">
+    <button id="save-pin" type="submit">+</button>
+  </form>
+  <div role="status" id="pin-status"></div>
+  <div class="collection">
+    <h3 id="personal"></h3>
+    <div id="mine"></div>
+    <h3 id="featured"></h3>
+    <div id="picks"></div>
+  </div>
+</dialog>
 <section id="invalid" role="alert" hidden>
-  <h1>Could not open this frame</h1>
+  <h2>Could not open this frame</h2>
   <p>Check that you copied the whole link. You can paste it directly into the app.</p>
   <button id="recover">Start over</button>
 </section>
 <div role="status" id="notice"></div>
 <div role="alert" id="error"></div>
+<dialog id="guide" aria-labelledby="guide-title"></dialog>
 <script src="orbit.js"></script>
 <script src="landmarks.js"></script>
 <script src="catalog.js"></script>
@@ -92,6 +118,10 @@
 <script src="motion.js"></script>
 <script src="render.js"></script>
 <script src="ambience.js"></script>
+<script src="places.js"></script>
+<script src="bookmarks.js"></script>
+<script src="guide.js"></script>
+<script src="web.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
