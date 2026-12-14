@@ -1,0 +1,10 @@
+{
+  "name": "endlessbrot",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/", "destination": "/api/share" },
+    { "source": "/s/:id", "destination": "/api/share?id=:id" },
+    { "source": "/i/:id.jpg", "destination": "/api/image?id=:id" }
+  ]
+}

@@ -377,9 +377,7 @@ function sharedView(fragment) {
 
 async function share() {
   if (jumping) { notice("wait"); return; }
-  const site=/^https?:$/.test(location.protocol)
-    ? new URL(document.body.dataset.root || "./",location.href).href : "https://sqarrt.github.io/endlessbrot/";
-  const url=site+"?p="+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
+  const url="https://endlessbrot.vercel.app/s/"+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
   try {
     await navigator.clipboard.writeText(url);
   } catch {
@@ -582,7 +580,7 @@ document.onvisibilitychange = syncAnimation;
 document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
-  const match=text.match(/(?:#|[?&]p=)((?:2|v1\.)[A-Za-z0-9_-]+)/);
+  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.vercel\.app\/s\/)((?:2|v1\.)[A-Za-z0-9_-]+)/);
   if (match && renderer) sharedView("#"+match[1]);
 };
 function reopenPosition() {

@@ -1,0 +1,9 @@
+docs/
+.build/
+.qa/
+.idea/
+examples/
+tests/
+tools/
+.env*
+node_modules/

@@ -42,6 +42,22 @@ async function run() {
     headless:true,args:["--enable-gpu"]});
   try {
     const ctx=await browser.newContext({viewport:{width:896,height:504}});
+    const prefix="https://endlessbrot.vercel.app/s/";
+    if (server) {
+      // Exercise the actual share HTML locally, targeting the test viewer.
+      await ctx.route(prefix+"*",route=>{
+        const id=route.request().url().slice(prefix.length);
+        require("../api/share")({query:{id}},{
+          setHeader(){},
+          end:body=>route.fulfill({contentType:"text/html",body:body.replaceAll("https://sqarrt.github.io/endlessbrot/",url)})
+        });
+      });
+    }
+    async function openShare(page,link) {
+      const target=url+"?p="+link.slice(prefix.length);
+      await page.goto(link,{waitUntil:"commit"});
+      await page.waitForURL(target,{waitUntil:"load"});
+    }
     const errors=[];
     ctx.on("weberror",e=>errors.push(String(e.error())));
     // Capture the exact clipboard payload without changing the user's clipboard.
@@ -150,10 +166,10 @@ async function run() {
       assert.ok(a.bright>500);
       await source.locator("#share").click();
       const link=await source.evaluate(()=>window.copied);
-      assert.ok(link.startsWith(url+"?p=2"));
+      assert.ok(link.startsWith(prefix+"2"));
       assert.ok(link.length<80);
       await friend.goto("about:blank");
-      await friend.goto(link);
+      await openShare(friend,link);
       const b=await pixels(friend);
       assert.deepEqual(b,a);
       assert.deepEqual(await friend.evaluate(()=>window.firstFrame),[a.depth,a.fraction,false]);
@@ -206,8 +222,8 @@ async function run() {
     assert.equal(saved.playing,false);
     await friend.locator("#share").click();
     const permalink=await friend.evaluate(()=>window.copied);
-    assert.equal(permalink,url+"?p="+mini);
-    await friend.goto(permalink);
+    assert.equal(permalink,prefix+mini);
+    await openShare(friend,permalink);
     assert.deepEqual(await friend.evaluate(()=>window.firstFrame),["9",.25,false]);
     await friend.waitForTimeout(300);
     assert.deepEqual(await pixels(friend),saved);
@@ -231,9 +247,17 @@ async function run() {
     assert.equal(await friend.evaluate(()=>playing),false);
     assert.ok(await friend.evaluate(()=>Math.abs(zoom.pan.u+.5)<.004));
     const manual=await pixels(friend);
+    await friend.evaluate(text=>{
+      const data=new DataTransfer();
+      data.setData("text/plain",text);
+      document.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data}));
+    },permalink);
+    assert.deepEqual(await pixels(friend),saved);
+    await friend.mouse.click(351,252);
+    await friend.waitForFunction(()=>zoom.pan?.phase===.25);
     await friend.locator("#share").click();
     const clicked=await friend.evaluate(()=>window.copied);
-    await friend.goto(clicked);
+    await openShare(friend,clicked);
     assert.deepEqual(await pixels(friend),manual);
     assert.equal(await friend.evaluate(()=>!!ambience),false);
     assert.equal(await friend.locator("#volume").inputValue(),"0");
