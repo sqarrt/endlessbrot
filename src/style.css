@@ -45,11 +45,38 @@ header {
   gap: 12px;
   background: linear-gradient(#0006, transparent);
 }
+.audio { margin-left: auto; pointer-events: auto }
+body.idle .audio { pointer-events: none }
+#sound {
+  background: #080f1c99;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #ffffff20;
+}
+#sound svg { width: 18px; height: 18px }
+#sound:hover, #sound[aria-pressed="true"] { color: var(--accent); background: #101729ed }
+#sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .waves { display: none }
+#mixer {
+  position: absolute;
+  top: calc(100% - clamp(18px, 2.4vw, 36px) + 8px);
+  right: clamp(18px, 2.4vw, 36px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  border: 1px solid #dfeeff32;
+  background: #080f1cec;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 40px #0007;
+}
+#volume { width: 128px; height: 28px; margin: 0; cursor: pointer; accent-color: var(--accent) }
+#level { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 35px; text-align: right }
 .locale {
   width: auto;
   height: 34px;
   border: 1px solid #ffffff20;
-  margin-left: auto;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -227,10 +254,11 @@ body.idle nav { transform: translate(-50%, 8px) }
   button, #random, #share { width: 36px }
   header { padding: 14px; gap: 6px }
   .locale { padding: 8px 6px }
-  #languages { right: 14px; top: calc(100% - 6px) }
+  #languages, #mixer { right: 14px; top: calc(100% - 6px) }
   #scale { font-size: 13px }
 }
 @media (max-width: 392px) {
+  header { gap: 4px; padding-inline: 8px }
   #skip, #locale-code, .locale .chevron { display: none }
 }
 @media (max-width: 354px) {

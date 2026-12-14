@@ -16,6 +16,19 @@
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
     <span>Endlessbrot <small>by sqarrt</small></span>
   </div>
+  <div class="audio">
+    <button id="sound" aria-pressed="false" aria-keyshortcuts="M" aria-controls="mixer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+        <path class="mute" d="m16 10 5 5m0-5-5 5"/>
+        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>
+      </svg>
+    </button>
+    <div id="mixer" hidden>
+      <input id="volume" type="range" min="0" max="100" value="45">
+      <output for="volume" id="level">45%</output>
+    </div>
+  </div>
   <button class="locale" id="language" aria-haspopup="menu" aria-expanded="false" aria-controls="languages">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
       <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/>
@@ -82,6 +95,7 @@
 <script src="languages.js"></script>
 <script src="motion.js"></script>
 <script src="render.js"></script>
+<script src="ambience.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

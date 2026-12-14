@@ -54,11 +54,38 @@ header {
   gap: 12px;
   background: linear-gradient(#0006, transparent);
 }
+.audio { margin-left: auto; pointer-events: auto }
+body.idle .audio { pointer-events: none }
+#sound {
+  background: #080f1c99;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #ffffff20;
+}
+#sound svg { width: 18px; height: 18px }
+#sound:hover, #sound[aria-pressed="true"] { color: var(--accent); background: #101729ed }
+#sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .waves { display: none }
+#mixer {
+  position: absolute;
+  top: calc(100% - clamp(18px, 2.4vw, 36px) + 8px);
+  right: clamp(18px, 2.4vw, 36px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  border: 1px solid #dfeeff32;
+  background: #080f1cec;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 40px #0007;
+}
+#volume { width: 128px; height: 28px; margin: 0; cursor: pointer; accent-color: var(--accent) }
+#level { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 35px; text-align: right }
 .locale {
   width: auto;
   height: 34px;
   border: 1px solid #ffffff20;
-  margin-left: auto;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -236,10 +263,11 @@ body.idle nav { transform: translate(-50%, 8px) }
   button, #random, #share { width: 36px }
   header { padding: 14px; gap: 6px }
   .locale { padding: 8px 6px }
-  #languages { right: 14px; top: calc(100% - 6px) }
+  #languages, #mixer { right: 14px; top: calc(100% - 6px) }
   #scale { font-size: 13px }
 }
 @media (max-width: 392px) {
+  header { gap: 4px; padding-inline: 8px }
   #skip, #locale-code, .locale .chevron { display: none }
 }
 @media (max-width: 354px) {
@@ -265,6 +293,19 @@ body.idle nav { transform: translate(-50%, 8px) }
   <div class="brand" translate="no" lang="en">
     <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M18 12C13 5 11 4 8.5 4a8 8 0 0 0 0 16C14 20 21 4 27.5 4a8 8 0 0 1 0 16c-3 0-5-2-9.5-8Z"/></svg>
     <span>Endlessbrot <small>by sqarrt</small></span>
+  </div>
+  <div class="audio">
+    <button id="sound" aria-pressed="false" aria-keyshortcuts="M" aria-controls="mixer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+        <path class="mute" d="m16 10 5 5m0-5-5 5"/>
+        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>
+      </svg>
+    </button>
+    <div id="mixer" hidden>
+      <input id="volume" type="range" min="0" max="100" value="45">
+      <output for="volume" id="level">45%</output>
+    </div>
   </div>
   <button class="locale" id="language" aria-haspopup="menu" aria-expanded="false" aria-controls="languages">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -2235,10 +2276,23 @@ const languages = (() => {
       "جارٍ استعادة العرض…|يلزم WebGL 2. فعّل تسريع الأجهزة في المتصفح.|تعذّر بدء الرحلة. أعد تحميل التطبيق."
     ]
   };
+  const audio = {
+    en:["Ambient sound","Volume","Press ▶ to hear the sound","Audio is unavailable"],
+    ru:["Космический эмбиент","Громкость","Нажмите ▶, чтобы услышать звук","Звук недоступен"],
+    es:["Sonido ambiental","Volumen","Pulsa ▶ para escuchar","Audio no disponible"],
+    fr:["Ambiance sonore","Volume","Appuyez sur ▶ pour écouter","Son indisponible"],
+    de:["Klanglandschaft","Lautstärke","Zum Anhören ▶ drücken","Ton nicht verfügbar"],
+    pt:["Som ambiente","Volume","Pressione ▶ para ouvir","Áudio indisponível"],
+    zh:["环境音乐","音量","按 ▶ 播放声音","音频不可用"],
+    ja:["アンビエント音楽","音量","▶を押すと音が流れます","音声を利用できません"],
+    hi:["परिवेश संगीत","आवाज़","सुनने के लिए ▶ दबाएँ","ऑडियो उपलब्ध नहीं है"],
+    ar:["موسيقى محيطية","مستوى الصوت","اضغط على ▶ للاستماع","الصوت غير متاح"]
+  };
   return Object.fromEntries(Object.entries(rows).map(([code,groups])=>{
     const values=groups.join("|").split("|");
     if (values.length!==keys.length) throw new Error(code);
-    return [code,Object.fromEntries(keys.map((key,i)=>[key,values[i]]))];
+    const [sound,volume,listen,silent]=audio[code];
+    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent}];
   }));
 })();
 
@@ -2541,6 +2595,143 @@ class FractalRenderer {
 </script>
 <script>
 "use strict";
+
+// Read a common disk of the visible frame so a bookmark sounds alike on
+// portrait and landscape screens. Never convert the whole depth to Number.
+function soundField(camera,fraction) {
+  const scale=2**-fraction, [x,y]=camera.offset(fraction);
+  const q=Pilot.shift(Pilot.chart(camera),x*scale,y*scale);
+  const phase=Number(camera.depth%24n)+fraction;
+  const tau=2*Math.PI;
+  const energy=Array(7).fill(0);
+  let density=0, edges=0, leftRight=0, topBottom=0;
+  for (const r of [.16,.4,.76,1.18]) {
+    const ring=[];
+    for (let j=0;j<32;j++) {
+      const theta=tau*j/32, u=Math.cos(theta), v=Math.sin(theta);
+      const distance=Pilot.distance(q,r*u*scale,r*v*scale,320)/scale;
+      const a=1/(1+16*distance);
+      ring.push(a);
+      density+=a;
+      leftRight+=a*u;
+      topBottom+=a*v;
+    }
+    // Angular Fourier magnitudes become the relative strengths of the chord.
+    for (let k=1;k<=energy.length;k++) {
+      let re=0,im=0;
+      for (let j=0;j<32;j++) {
+        const angle=tau*k*j/32;
+        re+=ring[j]*Math.cos(angle);
+        im+=ring[j]*Math.sin(angle);
+        if (k===1) edges+=Math.abs(ring[j]-ring[(j+1)%32]);
+      }
+      energy[k-1]+=Math.hypot(re,im)/128;
+    }
+  }
+  // The orbit at the centre controls the stereo drift and overtone colour.
+  let a=q.x,b=q.y, real=0,imag=0;
+  for (let i=0;i<16 && a*a+b*b<=4;i++) {
+    real+=a/16;
+    imag+=b/16;
+    [a,b]=[a*a-b*b+q.cx,2*a*b+q.cy];
+  }
+  const depth=density/128, detail=Math.min(1,edges/42);
+  const pan=Math.tanh(leftRight/24+imag*.45);
+  const colour=Math.tanh(topBottom/25+real*.65);
+  const tide=.5+.5*Math.cos(tau*phase/12+colour*2);
+  const levels=[.045+.061*depth+.025*tide,.055+.065*(1-depth)+.02*(1-tide)];
+  for (let k=0;k<energy.length;k++) {
+    const strength=Math.min(1,energy[k]*9);
+    const swell=.5+.5*Math.cos(tau*phase*(k+1)/24+2*k+colour);
+    const high=k>=4;
+    const chord=k===2 ? tide : k===4 ? 1-tide : 1;
+    levels.push((high ? .105 : .19)*(.16+.84*strength)*(.25+.75*swell)*
+      (high ? .36+.64*detail : 1)*chord);
+  }
+  // Sparse glass-like blooms tied to the zoom, not to a wall-clock timer.
+  const bells=energy.slice(0,5).map((value,k)=>{
+    const wave=.5+.5*Math.cos(tau*phase*(5+k)/24+k*2.4+colour+pan*1.6);
+    return (.022+.085*Math.min(1,value*10))*wave**8*(.5+.5*detail);
+  });
+  return {levels:[...levels,...bells],pan,colour,detail,depth};
+}
+
+class Ambience {
+  constructor(context) {
+    this.context=context;
+    const gain=value=>{
+      const g=context.createGain();
+      g.gain.value=value;
+      return g;
+    };
+    this.master=gain(0);
+    const mix=gain(.8);
+    const compressor=context.createDynamicsCompressor();
+    compressor.threshold.value=-14;
+    compressor.ratio.value=4;
+    mix.connect(compressor).connect(this.master).connect(context.destination);
+
+    // A synthetic stereo impulse, repeatable offline and without audio assets.
+    const reverb=context.createConvolver();
+    const impulse=context.createBuffer(2,Math.floor(context.sampleRate*3.8),context.sampleRate);
+    const random=MandelOrbit.generator(0xface);
+    for (let ch=0;ch<2;ch++) {
+      const samples=impulse.getChannelData(ch);
+      let low=0;
+      for (let i=0;i<samples.length;i++) {
+        low+=.35*(2*random()-1-low);
+        const t=i/context.sampleRate;
+        samples[i]=low*Math.min(1,t*20)*Math.exp(-1.75*t);
+      }
+    }
+    reverb.buffer=impulse;
+    this.wet=gain(.23);
+    reverb.connect(this.wet).connect(mix);
+    const echo=context.createDelay(2);
+    echo.delayTime.value=.83;
+    const damp=context.createBiquadFilter();
+    damp.frequency.value=1450;
+    echo.connect(damp).connect(gain(.37)).connect(echo);
+    damp.connect(gain(.42)).connect(reverb);
+
+    // Open fifths, suspended chords and a pentatonic upper register.
+    const notes=[0,12,19,24,27,34,38,43,48,36,39,43,46,50];
+    this.voices=notes.map((note,i)=>{
+      const volume=gain(0), stereo=context.createStereoPanner();
+      volume.connect(stereo);
+      stereo.connect(mix);
+      stereo.connect(reverb);
+      if (i>=4) stereo.connect(echo);
+      const frequency=55*2**(note/12);
+      for (const cents of (i===0 || i>=9 ? [0] : [-3,3])) {
+        const osc=context.createOscillator();
+        osc.frequency.value=frequency;
+        osc.detune.value=cents;
+        osc.connect(gain(cents ? .54 : 1)).connect(volume);
+        osc.start();
+      }
+      return {gain:volume.gain,pan:stereo.pan};
+    });
+  }
+
+  update(field,time=this.context.currentTime) {
+    this.voices.forEach(({gain,pan},i)=>{
+      const spread=i<2 ? .15 : .93;
+      const drift=Math.sin(i*2.4+field.colour*1.6);
+      pan.setTargetAtTime(spread*(.55*drift+.45*field.pan),time,1.3);
+      gain.setTargetAtTime(field.levels[i],time,i>=9 ? .32 : 1.15);
+    });
+    this.wet.gain.setTargetAtTime(.49+.32*(1-field.depth),time,1.5);
+  }
+
+  volume(value,time=this.context.currentTime) {
+    this.master.gain.setTargetAtTime(value,time,.055);
+  }
+}
+
+</script>
+<script>
+"use strict";
 const element = id => document.getElementById(id);
 const canvas = document.querySelector("canvas");
 const controls = document.querySelector("nav");
@@ -2551,12 +2742,80 @@ let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
+const sound=element("sound"), volume=element("volume"), mixer=element("mixer");
+let ambience, soundOn=false, suspendTimer, mixerTimer, nextSound=0;
+function audioLevel() { return (volume.valueAsNumber/100)**1.5; }
+
+function soundFailed() {
+  soundOn=false;
+  sound.setAttribute("aria-pressed","false");
+  mixer.hidden=true;
+  ambience?.context.close().catch(()=>{});
+  ambience=null;
+  notice("silent");
+}
+
+function syncSound() {
+  if (!ambience) return;
+  clearTimeout(suspendTimer);
+  const audible=soundOn && playing && !document.hidden && !jumping && !lost;
+  if (audible) {
+    ambience.context.resume().catch(soundFailed);
+    nextSound=0;
+  } else {
+    ambience.volume(0);
+    suspendTimer=setTimeout(()=>ambience?.context.suspend().catch(()=>{}),450);
+  }
+}
+
+function openMixer() {
+  if (!soundOn || !languageMenu.hidden) return;
+  mixer.hidden=false;
+  clearTimeout(mixerTimer);
+  mixerTimer=setTimeout(()=>{
+    if (document.activeElement!==volume && !mixer.matches(":hover")) mixer.hidden=true;
+  },2800);
+}
+
+sound.onclick=event=>{
+  if (event.detail) sound.blur();
+  try {
+    if (!ambience) {
+      const context=new AudioContext();
+      ambience=new Ambience(context);
+    }
+    soundOn=!soundOn;
+    if (soundOn && !volume.valueAsNumber) volume.value=45;
+    sound.setAttribute("aria-pressed",String(soundOn));
+    element("level").textContent=volume.value+"%";
+    if (soundOn) {
+      openMixer();
+      if (!playing) notice("listen");
+    } else {
+      mixer.hidden=true;
+      if (noticeKey==="listen") { noticeKey=null; element("notice").textContent=""; }
+    }
+    syncSound();
+    show();
+  } catch { soundFailed(); }
+};
+sound.onpointerenter=sound.onfocus=openMixer;
+mixer.onpointerleave=()=>{ if (!mixer.hidden) openMixer(); };
+volume.onblur=()=>{ if (!mixer.hidden) openMixer(); };
+volume.oninput=()=>{
+  element("level").textContent=volume.value+"%";
+  if (soundOn && playing && !jumping && !lost) ambience.volume(audioLevel());
+  openMixer();
+};
+volume.onchange=()=>{ if (volume.matches(":focus") && !volume.matches(":focus-visible")) volume.blur(); };
+
 function show() {
   clearTimeout(timer);
   document.body.classList.remove("idle");
   if (playing) timer = setTimeout(() => {
-    if (!languageMenu.hidden) return;
+    if (!languageMenu.hidden || document.activeElement===volume) return;
     if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
+      mixer.hidden=true;
       document.body.classList.add("idle");
     }
   }, 3500);
@@ -2684,10 +2943,18 @@ function frame(now) {
       request = requestAnimationFrame(frame);
       return;
     }
+    syncSound();
     if (!playing) { paint(); return; }
   }
   if (!playing) return;
   motion.step(zoom, now);
+  if (soundOn && now>=nextSound) {
+    try {
+      ambience.update(soundField(zoom,motion.fraction));
+      if (!nextSound) ambience.volume(audioLevel());
+      nextSound=now+100;
+    } catch { soundFailed(); }
+  }
   scoutAhead();
   paint();
   forecastMask();
@@ -2695,6 +2962,7 @@ function frame(now) {
 }
 
 function syncAnimation() {
+  syncSound();
   if (request) cancelAnimationFrame(request);
   request = 0;
   motion.previous = null;
@@ -2744,6 +3012,8 @@ function localize(code) {
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
+  setAction("sound",words.sound,"M");
+  volume.setAttribute("aria-label",words.volume);
   language.title=words.language;
   for (const [node,key] of [[language,"language"],[canvas,"canvas"],[controls,"controls"],
     [element("scale"),"scale"],[element("skip"),"skip"],[element("share"),"share"]]) {
@@ -2768,6 +3038,7 @@ function localize(code) {
 }
 
 function toggleLanguages(open,restoreFocus=true) {
+  if (open) mixer.hidden=true;
   languageMenu.hidden=!open;
   language.setAttribute("aria-expanded",String(open));
   if (open) languageMenu.querySelector('[aria-checked="true"]').focus();
@@ -2794,6 +3065,7 @@ language.onblur=show;
 
 function playback(on) {
   playing = on;
+  if (playing && noticeKey==="listen") { noticeKey=null; element("notice").textContent=""; }
   document.body.classList.toggle("paused", !playing);
   setAction("play", playing ? words.pause : words.resume, words.space);
   show();
@@ -2926,6 +3198,13 @@ document.onfullscreenchange = () => {
   resize();
 };
 document.onkeydown = event => {
+  if (!mixer.hidden && event.key==="Escape") {
+    sound.focus();
+    mixer.hidden=true;
+    return;
+  }
+  if (event.target===volume && event.code!=="KeyM") return;
+  if (event.target===sound && (event.code==="Space" || event.code==="Enter")) return;
   if (!languageMenu.hidden) {
     const items=Array.from(languageMenu.children);
     const i=items.indexOf(document.activeElement);
@@ -2945,7 +3224,7 @@ document.onkeydown = event => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {
-    Space:"play", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
+    Space:"play", KeyM:"sound", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
     Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
     NumpadAdd:"faster", NumpadSubtract:"slower"
   }[event.code];
@@ -3032,7 +3311,11 @@ canvas.addEventListener("webglcontextlost", e => {
 });
 canvas.addEventListener("webglcontextrestored", initGraphics);
 document.onvisibilitychange = syncAnimation;
-document.onpointermove = document.onpointerdown = show;
+document.onpointermove = show;
+document.onpointerdown = event=>{
+  if (!event.target.closest(".audio")) mixer.hidden=true;
+  show();
+};
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
   const match=text.match(/(?:#|[?&]p=)((?:2|v1\.)[A-Za-z0-9_-]+)/);

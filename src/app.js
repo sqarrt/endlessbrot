@@ -9,12 +9,80 @@ let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
+const sound=element("sound"), volume=element("volume"), mixer=element("mixer");
+let ambience, soundOn=false, suspendTimer, mixerTimer, nextSound=0;
+function audioLevel() { return (volume.valueAsNumber/100)**1.5; }
+
+function soundFailed() {
+  soundOn=false;
+  sound.setAttribute("aria-pressed","false");
+  mixer.hidden=true;
+  ambience?.context.close().catch(()=>{});
+  ambience=null;
+  notice("silent");
+}
+
+function syncSound() {
+  if (!ambience) return;
+  clearTimeout(suspendTimer);
+  const audible=soundOn && playing && !document.hidden && !jumping && !lost;
+  if (audible) {
+    ambience.context.resume().catch(soundFailed);
+    nextSound=0;
+  } else {
+    ambience.volume(0);
+    suspendTimer=setTimeout(()=>ambience?.context.suspend().catch(()=>{}),450);
+  }
+}
+
+function openMixer() {
+  if (!soundOn || !languageMenu.hidden) return;
+  mixer.hidden=false;
+  clearTimeout(mixerTimer);
+  mixerTimer=setTimeout(()=>{
+    if (document.activeElement!==volume && !mixer.matches(":hover")) mixer.hidden=true;
+  },2800);
+}
+
+sound.onclick=event=>{
+  if (event.detail) sound.blur();
+  try {
+    if (!ambience) {
+      const context=new AudioContext();
+      ambience=new Ambience(context);
+    }
+    soundOn=!soundOn;
+    if (soundOn && !volume.valueAsNumber) volume.value=45;
+    sound.setAttribute("aria-pressed",String(soundOn));
+    element("level").textContent=volume.value+"%";
+    if (soundOn) {
+      openMixer();
+      if (!playing) notice("listen");
+    } else {
+      mixer.hidden=true;
+      if (noticeKey==="listen") { noticeKey=null; element("notice").textContent=""; }
+    }
+    syncSound();
+    show();
+  } catch { soundFailed(); }
+};
+sound.onpointerenter=sound.onfocus=openMixer;
+mixer.onpointerleave=()=>{ if (!mixer.hidden) openMixer(); };
+volume.onblur=()=>{ if (!mixer.hidden) openMixer(); };
+volume.oninput=()=>{
+  element("level").textContent=volume.value+"%";
+  if (soundOn && playing && !jumping && !lost) ambience.volume(audioLevel());
+  openMixer();
+};
+volume.onchange=()=>{ if (volume.matches(":focus") && !volume.matches(":focus-visible")) volume.blur(); };
+
 function show() {
   clearTimeout(timer);
   document.body.classList.remove("idle");
   if (playing) timer = setTimeout(() => {
-    if (!languageMenu.hidden) return;
+    if (!languageMenu.hidden || document.activeElement===volume) return;
     if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
+      mixer.hidden=true;
       document.body.classList.add("idle");
     }
   }, 3500);
@@ -142,10 +210,18 @@ function frame(now) {
       request = requestAnimationFrame(frame);
       return;
     }
+    syncSound();
     if (!playing) { paint(); return; }
   }
   if (!playing) return;
   motion.step(zoom, now);
+  if (soundOn && now>=nextSound) {
+    try {
+      ambience.update(soundField(zoom,motion.fraction));
+      if (!nextSound) ambience.volume(audioLevel());
+      nextSound=now+100;
+    } catch { soundFailed(); }
+  }
   scoutAhead();
   paint();
   forecastMask();
@@ -153,6 +229,7 @@ function frame(now) {
 }
 
 function syncAnimation() {
+  syncSound();
   if (request) cancelAnimationFrame(request);
   request = 0;
   motion.previous = null;
@@ -202,6 +279,8 @@ function localize(code) {
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
+  setAction("sound",words.sound,"M");
+  volume.setAttribute("aria-label",words.volume);
   language.title=words.language;
   for (const [node,key] of [[language,"language"],[canvas,"canvas"],[controls,"controls"],
     [element("scale"),"scale"],[element("skip"),"skip"],[element("share"),"share"]]) {
@@ -226,6 +305,7 @@ function localize(code) {
 }
 
 function toggleLanguages(open,restoreFocus=true) {
+  if (open) mixer.hidden=true;
   languageMenu.hidden=!open;
   language.setAttribute("aria-expanded",String(open));
   if (open) languageMenu.querySelector('[aria-checked="true"]').focus();
@@ -252,6 +332,7 @@ language.onblur=show;
 
 function playback(on) {
   playing = on;
+  if (playing && noticeKey==="listen") { noticeKey=null; element("notice").textContent=""; }
   document.body.classList.toggle("paused", !playing);
   setAction("play", playing ? words.pause : words.resume, words.space);
   show();
@@ -384,6 +465,13 @@ document.onfullscreenchange = () => {
   resize();
 };
 document.onkeydown = event => {
+  if (!mixer.hidden && event.key==="Escape") {
+    sound.focus();
+    mixer.hidden=true;
+    return;
+  }
+  if (event.target===volume && event.code!=="KeyM") return;
+  if (event.target===sound && (event.code==="Space" || event.code==="Enter")) return;
   if (!languageMenu.hidden) {
     const items=Array.from(languageMenu.children);
     const i=items.indexOf(document.activeElement);
@@ -403,7 +491,7 @@ document.onkeydown = event => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
   const id = {
-    Space:"play", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
+    Space:"play", KeyM:"sound", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
     Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
     NumpadAdd:"faster", NumpadSubtract:"slower"
   }[event.code];
@@ -490,7 +578,11 @@ canvas.addEventListener("webglcontextlost", e => {
 });
 canvas.addEventListener("webglcontextrestored", initGraphics);
 document.onvisibilitychange = syncAnimation;
-document.onpointermove = document.onpointerdown = show;
+document.onpointermove = show;
+document.onpointerdown = event=>{
+  if (!event.target.closest(".audio")) mixer.hidden=true;
+  show();
+};
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
   const match=text.match(/(?:#|[?&]p=)((?:2|v1\.)[A-Za-z0-9_-]+)/);

@@ -95,9 +95,22 @@ const languages = (() => {
       "جارٍ استعادة العرض…|يلزم WebGL 2. فعّل تسريع الأجهزة في المتصفح.|تعذّر بدء الرحلة. أعد تحميل التطبيق."
     ]
   };
+  const audio = {
+    en:["Ambient sound","Volume","Press ▶ to hear the sound","Audio is unavailable"],
+    ru:["Космический эмбиент","Громкость","Нажмите ▶, чтобы услышать звук","Звук недоступен"],
+    es:["Sonido ambiental","Volumen","Pulsa ▶ para escuchar","Audio no disponible"],
+    fr:["Ambiance sonore","Volume","Appuyez sur ▶ pour écouter","Son indisponible"],
+    de:["Klanglandschaft","Lautstärke","Zum Anhören ▶ drücken","Ton nicht verfügbar"],
+    pt:["Som ambiente","Volume","Pressione ▶ para ouvir","Áudio indisponível"],
+    zh:["环境音乐","音量","按 ▶ 播放声音","音频不可用"],
+    ja:["アンビエント音楽","音量","▶を押すと音が流れます","音声を利用できません"],
+    hi:["परिवेश संगीत","आवाज़","सुनने के लिए ▶ दबाएँ","ऑडियो उपलब्ध नहीं है"],
+    ar:["موسيقى محيطية","مستوى الصوت","اضغط على ▶ للاستماع","الصوت غير متاح"]
+  };
   return Object.fromEntries(Object.entries(rows).map(([code,groups])=>{
     const values=groups.join("|").split("|");
     if (values.length!==keys.length) throw new Error(code);
-    return [code,Object.fromEntries(keys.map((key,i)=>[key,values[i]]))];
+    const [sound,volume,listen,silent]=audio[code];
+    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent}];
   }));
 })();

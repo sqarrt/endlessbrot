@@ -217,9 +217,42 @@ async function run() {
     const clicked=await friend.evaluate(()=>window.copied);
     await friend.goto(clicked);
     assert.deepEqual(await pixels(friend),manual);
+    assert.equal(await friend.evaluate(()=>!!ambience),false);
+    await friend.locator("#sound").click();
+    assert.ok(await friend.locator("#mixer").isVisible());
+    await friend.locator("#volume").press("ArrowRight");
+    assert.equal(await friend.locator("#volume").inputValue(),"46");
+    await friend.locator("#volume").blur();
     await friend.keyboard.press("Space");
     await friend.waitForFunction(()=>zoom.choice && motion.fraction>.26);
+    await friend.waitForFunction(()=>ambience.context.state==="running" && ambience.master.gain.value>.1);
+    const audio=await friend.evaluate(async()=>{
+      const z=Position.decode("#2ajHFQ1o7BMQJCfHo").zoom;
+      const field=soundField(z,.25);
+      const ctx=new OfflineAudioContext(2,44100*3,44100);
+      const synth=new Ambience(ctx);
+      synth.volume(1,0);
+      synth.update(field,0);
+      synth.volume(0,2);
+      const result=await ctx.startRendering();
+      const l=result.getChannelData(0), r=result.getChannelData(1);
+      let peak=0,stereo=0;
+      for (let i=0;i<l.length;i++) {
+        peak=Math.max(peak,Math.abs(l[i]),Math.abs(r[i]));
+        stereo+=Math.abs(l[i]-r[i]);
+      }
+      z.jump(4096,true);
+      const deep=soundField(z,.375);
+      const copy=Position.decode(Position.encode(z,.375,.5,1)).zoom;
+      return {peak,stereo,last:l.at(-1),deep,saved:soundField(copy,.375),field};
+    });
+    assert.ok(audio.peak>.01 && audio.peak<1 && audio.stereo>1 && Math.abs(audio.last)<.001);
+    assert.deepEqual(audio.deep,audio.saved);
+    assert.notDeepEqual(audio.field,audio.deep);
     await friend.keyboard.press("Space");
+    await friend.waitForFunction(()=>ambience.context.state==="suspended");
+    await friend.keyboard.press("m");
+    assert.equal(await friend.locator("#sound").getAttribute("aria-pressed"),"false");
     const count=await friend.evaluate(()=>zoom.tour.aims.length);
     await friend.mouse.dblclick(351,252);
     await friend.waitForTimeout(360);
