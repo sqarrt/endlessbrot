@@ -95,6 +95,18 @@ const languages = (() => {
       "جارٍ استعادة العرض…|يلزم WebGL 2. فعّل تسريع الأجهزة في المتصفح.|تعذّر بدء الرحلة. أعد تحميل التطبيق."
     ]
   };
+  const shareErrors={
+    en:"This frame could not be encoded. Try again a little farther along.",
+    ru:"Не удалось закодировать кадр. Попробуйте чуть дальше по ходу полёта.",
+    es:"No se pudo codificar esta vista. Inténtalo un poco más adelante.",
+    fr:"Impossible de coder cette vue. Réessayez un peu plus loin.",
+    de:"Diese Ansicht konnte nicht kodiert werden. Versuche es etwas weiter im Flug erneut.",
+    pt:"Não foi possível codificar esta vista. Tente um pouco mais adiante.",
+    zh:"无法编码此画面，请继续放大后重试。",
+    ja:"この画面を保存できませんでした。もう少し進んでからお試しください。",
+    hi:"यह दृश्य एन्कोड नहीं हो सका। थोड़ा आगे बढ़कर फिर कोशिश करें।",
+    ar:"تعذر ترميز المشهد. حاول مجددًا بعد التقدم قليلًا."
+  };
   const audio = {
     en:["Ambient sound","Volume","Press ▶ to hear the sound","Audio is unavailable"],
     ru:["Космический эмбиент","Громкость","Нажмите ▶, чтобы услышать звук","Звук недоступен"],
@@ -111,6 +123,6 @@ const languages = (() => {
     const values=groups.join("|").split("|");
     if (values.length!==keys.length) throw new Error(code);
     const [sound,volume,listen,silent]=audio[code];
-    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent}];
+    return [code,{...Object.fromEntries(keys.map((key,i)=>[key,values[i]])),sound,volume,listen,silent,shareError:shareErrors[code]}];
   }));
 })();

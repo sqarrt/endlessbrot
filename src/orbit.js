@@ -275,6 +275,7 @@ function createOrbit() {
     }
 
     fill() {
+      if (this.forward) return;
       if (this.landing) {
         const end = this.landing.point;
         const length = this.head + this.tail + 1;
@@ -289,12 +290,27 @@ function createOrbit() {
       }
     }
 
+    // A shared chart has no recorded critical orbit. Rebuild the auxiliary
+    // row from zero. Beyond radius 32 every still-visible sample (|z|<=16)
+    // rebases before reading another entry, so no unbounded values are needed.
+    rebuildOrigin() {
+      const [cx,cy]=this.center;
+      let x=0,y=0;
+      this.origin=[];
+      for(let i=0;i<=this.tail;i++) {
+        this.origin.push([x,y]);
+        if(x*x+y*y>1024) continue;
+        const nx=x*x-y*y+cx;
+        y=2*x*y+cy; x=nx;
+      }
+    }
+
     // Replace the reference *inside the same local chart*. The second row
     // still starts with the critical orbit at 0, even on a very deep turn.
     steer(center, points, sign, skipped) {
       const [cx,cy] = center;
       const n = skipped > BigInt(this.tail) ? this.tail + 1 : Number(skipped);
-      if (n <= this.tail) {
+      if (!this.local && n <= this.tail) {
         let [x,y] = points[0];
         for (let j=n-1; j>0; j--) {
           [x,y] = inverse(x-cx, y-cy, ...this.origin[j]);
@@ -303,10 +319,12 @@ function createOrbit() {
       }
       this.center = center;
       this.landing = {point:points[points.length-1], sign, remaining:points.length-1};
+      this.forward = false;
       this.queue = points;
       this.head = 0;
       this.fill();
-      for (let j=n; j<=this.tail; j++) this.origin[j] = this.queue[j-n];
+      if (this.local) this.rebuildOrigin();
+      else for (let j=n; j<=this.tail; j++) this.origin[j] = this.queue[j-n];
       this.revision = (this.revision || 0) + 1;
     }
 

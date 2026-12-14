@@ -548,6 +548,26 @@ function createPilot(orbit) {
       this.tour={turns:[],jumps:[],aims:[],legacyLegs};
     }
 
+    // A shared view has a finite forward orbit which may escape. Choose
+    // a nearby stable branch only once playback or a seek actually starts.
+    resume(phase=this.sharedPhase) {
+      if(!this.stream.forward)return true;
+      if(this.aim(0,0,phase))return true;
+      const q=chart(this),random=generator(this.seed);
+      for(const {u,v} of regions(q,random)){
+        for(const sign of [-1,1])if(this.aim(u,v,phase,sign))return true;
+      }
+      // At overview scales the centre can be deep inside a component.
+      // Look farther out in rings without moving the displayed centre.
+      for(const r of [.12,.3,.6,1,1.5,2,3,5,8]){
+        for(let i=0;i<48;i++){
+          const a=i*2*Math.PI/48,x=r*Math.cos(a),y=r*Math.sin(a);
+          for(const sign of [-1,1])if(this.aim(x,y,phase,sign))return true;
+        }
+      }
+      return false;
+    }
+
     offset(fraction) {
       const factor=this.dc*2**-fraction;
       let x=(-.735-this.initial[0])*factor, y=-this.initial[1]*factor;
@@ -613,6 +633,7 @@ function createPilot(orbit) {
     }
 
     double() {
+      if (this.stream.forward && !this.resume()) throw Error('No nearby reference');
       const previous=this.skipped;
       super.double();
       // Keep the absolute escape horizon continuous as the common
@@ -650,6 +671,7 @@ function createPilot(orbit) {
     // A deliberate seek follows the current reference without surveying
     // the hundreds of thousands of invisible frames. Survey the arrival.
     jump(count,last) {
+      if (this.stream.forward && !this.resume()) throw Error('No nearby reference');
       if (this.tour) {
         const log=this.tour;
         log.from ??= this.depth;

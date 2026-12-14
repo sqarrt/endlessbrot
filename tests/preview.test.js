@@ -36,3 +36,17 @@ test("CPU preview matches the WebGL reference, including palette and orientation
   const diff=data.reduce((sum,v,i)=>sum+Math.abs(v-expected[i]),0)/data.length;
   assert.ok(diff<9,"mean absolute channel difference "+diff);
 });
+
+test("New share codes render previews without route history",async()=>{
+  const p=require("../src/position");
+  const {zoom}=p.decode("#2ajHFQ1o7BMQJCfHo");
+  for(const depth of [9n,104n]) {
+    while(zoom.depth<depth)zoom.double();
+    const id=p.share(zoom,.25,.25,1).slice(1);
+    assert.equal(id[0],'5');
+    assert.equal(id.length,40);
+    assert.ok((await request(share,id)).body.includes("?p="+id));
+    assert.equal((await request(image,id)).headers["Content-Type"],"image/jpeg");
+    zoom.tour=null;
+  }
+});

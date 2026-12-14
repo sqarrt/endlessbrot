@@ -255,8 +255,15 @@ function changeSpeed(factor) {
   element("speed").textContent = words.speed.replace("{n}", (1 / motion.rate).toLocaleString(language.value));
 }
 
+function resumeView() {
+  if (!zoom?.stream.forward) return true;
+  if (zoom.resume(motion.fraction)) return true;
+  notice("miss");
+  return false;
+}
+
 function skip(million) {
-  if (jumping || lost) return;
+  if (jumping || lost || !resumeView()) return;
   pending = null;
   jumping = million ? 1_000_000 : 4096;
   syncAnimation();
@@ -341,6 +348,7 @@ language.onfocus=show;
 language.onblur=show;
 
 function playback(on) {
+  if (on && !resumeView()) return;
   playing = on;
   if (playing && noticeKey==="listen") { noticeKey=null; element("notice").textContent=""; }
   document.body.classList.toggle("paused", !playing);
@@ -364,7 +372,7 @@ function notice(key) {
 function savedPosition() {
   const url = new URL(location.href);
   if (url.hash) return url.hash;
-  return url.searchParams.has("p") ? "#"+url.searchParams.get("p") : "";
+  return url.searchParams.has("p") ? "#"+url.searchParams.get("p") : (history.state?.frame || "");
 }
 
 function linkError(visible) {
@@ -397,7 +405,11 @@ function sharedView(fragment) {
 
 async function share() {
   if (jumping) { notice("wait"); return; }
-  const url="https://endlessbrot.vercel.app/s/"+Position.encode(zoom,motion.fraction,motion.rate,theme).slice(1);
+  if (!zoom || lost) return;
+  let id;
+  try { id=Position.share(zoom,motion.fraction,motion.rate,theme); }
+  catch { notice("shareError"); return; }
+  const url="https://endlessbrot.vercel.app/s/"+id.slice(1);
   try {
     await navigator.clipboard.writeText(url);
   } catch {
@@ -609,7 +621,7 @@ document.onvisibilitychange = syncAnimation;
 document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
-  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.vercel\.app\/s\/)((?:2|v1\.)[A-Za-z0-9_-]+)/);
+  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.vercel\.app\/s\/)((?:[2345]|v1\.)[A-Za-z0-9_-]+)/);
   if (match && renderer) sharedView("#"+match[1]);
 };
 function reopenPosition() {

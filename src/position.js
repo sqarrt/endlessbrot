@@ -1,5 +1,4 @@
-// Compact links store the start and the actual turns chosen on this flight.
-// The original self-contained snapshots also work, including in offline files.
+// Public v5 links store a local chart. Legacy routes and bookmarks remain readable.
 const Position = ((orbit,pilot,sights,director) => {
   "use strict";
   const legacy="#v1.", prefix="#2";
@@ -36,6 +35,7 @@ const Position = ((orbit,pilot,sights,director) => {
   // and palette share space with the origin descriptor. Preserve every
   // bit of the frame time, including in the middle of a camera movement.
   function encode(z,fraction,rate,theme) {
+    if (z.stream.local) return share(z,fraction,rate,theme);
     const route=z.stream.route, log=z.tour;
     if (!route || !log || log.from!==undefined) return snapshot(z,fraction,rate,theme);
     const data=[];
@@ -95,7 +95,248 @@ const Position = ((orbit,pilot,sights,director) => {
     return prefix+base64(data);
   }
 
+  function signature(data,turns) {
+    return hash([...data.subarray(0,10),...turns.flatMap(n=>[n&255,n>>8])])&255;
+  }
+
+  function start(seed,origin,legacyLegs) {
+    let route;
+    if(origin&32768) route=orbit.choose(seed);
+    else {
+      const anchor=origin&1023;
+      route=sights.aim(anchor,kinds[(origin>>10)&3]);
+      check(route && director.plan(route,anchor,seed));
+    }
+    return new pilot.Camera(route,pilot.renderTail,legacyLegs);
+  }
+
+  function readSeed(fragment) {
+    check(fragment.length===17);
+    const bytes=parse(fragment,"#4"),view=new DataView(bytes.buffer);
+    check(base64(bytes)===fragment.slice(2));
+    const seed=view.getUint32(0,true),packed=view.getUint32(4,true);
+    const origin=packed&8191,theme=(packed>>13)&3,rate=2**(((packed>>15)&7)-4);
+    const fraction=view.getUint16(8,true)/64000,index=packed>>>18;
+    check(theme<3 && origin<=4096 && fraction<1);
+    const zoom=start(seed,origin===4096?32768:origin,0);
+    const pair=index-1025;
+    const steps=pair<0?index:Math.floor((Math.sqrt(1+4*pair)-1)/2);
+    const at=pair<0?-1:(pair-steps*(steps+1))>>1;
+    for(let i=0;i<=steps;i++) {
+      if(i===at) zoom.jump(pair&1?1000000:4096,true);
+      if(i<steps) zoom.double();
+    }
+    check(signature(bytes,zoom.tour.turns)===bytes[10]);
+    return {zoom,theme,rate,fraction};
+  }
+
+  // v5 is exactly 30 bytes (40 base64url characters). The first six
+  // bits spell "5". The last byte is CRC-8 over the preceding 29 bytes.
+  // [depth, fractional depth, c, z, first, second, third, gain]
+  const standard=[
+    [10,16,31,33,19,9,0,4],
+    [22,16,29,32,18,9,0,0],
+    [32,14,27,31,17,9,0,0]
+  ];
+  const extended=[
+    [10,14,26,29,17,15,7,0],
+    [22,14,25,29,15,13,6,0],
+    [32,14,24,28,14,12,5,0],
+    [54,14,21,25,12,10,4,0]
+  ];
+  function checksum(bytes) {
+    let crc=0;
+    for(const b of bytes) {
+      crc^=b;
+      for(let i=0;i<8;i++) crc=((crc<<1)^(crc&128?7:0))&255;
+    }
+    return crc;
+  }
+
+  // Keep fine steps around zero. Reserve the outer eighth for the rare
+  // larger derivatives that occur near critical returns.
+  function compress(x) {
+    const a=Math.abs(x);
+    return a<=1 ? x*.875 : Math.sign(x)*(.875+Math.log2(a)/160);
+  }
+  function expand(x) {
+    const a=Math.abs(x);
+    return a<=.875 ? x/.875 : Math.sign(x)*2**((a-.875)*160);
+  }
+
+  function share(z,fraction,rate,theme) {
+    const s=z.stream,depth=z.depth;
+    const [u,v]=z.offset(fraction).map(x=>x*2**-fraction);
+    // Translate the local polynomial so its origin is the visible pixel
+    // at the centre, including any unfinished pan. Keep the first three
+    // derivatives in local units even when dc has fallen to zero.
+    const r=u*u-v*v,t=2*u*v;
+    const ax=z.ax+2*(z.bx*u-z.by*v)+3*(z.tx*r-z.ty*t);
+    const ay=z.ay+2*(z.bx*v+z.by*u)+3*(z.tx*t+z.ty*r);
+    const bx=z.bx+3*(z.tx*u-z.ty*v),by=z.by+3*(z.tx*v+z.ty*u);
+    const wide=depth>=2n**32n || (z.skipped!==1n && Math.max(Math.abs(ax),Math.abs(ay))>=2**-12) ||
+      Math.max(Math.abs(bx),Math.abs(by))>1.9e-7 || Math.max(Math.abs(z.tx),Math.abs(z.ty))>2**-32;
+    const size=depth<1024n?0:depth<4194304n?1:depth<2n**32n?2:3;
+    const [D,F,C,Z,A,B,T,G]=wide?extended[size]:standard[size];
+    let bits="";
+    function put(x,n) {
+      const val=BigInt(x);
+      check(val>=0n && val<(1n<<BigInt(n)));
+      bits+=val.toString(2).padStart(n,"0");
+    }
+    function fixed(x,n,scale) {
+      const unit=2**(n-1);
+      const i=Math.min(unit-1,Math.round(x*unit/scale));
+      check(Math.abs(x)<=scale);
+      put(i+unit,n);
+      return i*scale/unit;
+    }
+    put(57,6); put(wide?3:size,2);
+    if(wide) put(size,2);
+    put(depth,D); put(Math.min(2**F-1,Math.round(fraction*2**F)),F);
+    put(4+Math.log2(rate),3); put(theme,2); put(z.skipped%32n,5);
+    if(G) put(Math.min(2**G-1,z.gained||0),G);
+    const cx=fixed(s.center[0]+z.dc*u,C,2)-z.dc*u;
+    const cy=fixed(s.center[1]+z.dc*v,C,2)-z.dc*v;
+    let [x,y]=s.queue[s.head];
+    if(z.skipped===1n) { x=cx;y=cy; }
+    else if(!s.forward) {
+      // Keep the same inverse branches when rounding the parameter.
+      [x,y]=pilot.pole(cx,cy,s.landing.sign);
+      for(let j=s.landing.remaining-1;j>=0;j--)
+        [x,y]=orbit.inverse(x-cx,y-cy,...s.queue[s.head+j]);
+    }
+    const b=z.bx+z.tx*u-z.ty*v,c=z.by+z.tx*v+z.ty*u;
+    fixed(x+z.ax*u-z.ay*v+b*r-c*t,Z,2);
+    fixed(y+z.ax*v+z.ay*u+b*t+c*r,Z,2);
+    for(const a of [ax,ay]){
+      const value=z.skipped===1n?0:a;
+      if(wide) fixed(compress(value*2**12),A,1);
+      else fixed(value,A,2**-12);
+    }
+    for(const a of [bx,by])
+      fixed(wide?compress(a*2**15):Math.asinh(a*2**27),B,wide?1:4);
+    if(T) for(const a of [z.tx,z.ty]) fixed(compress(a*2**27),T,1);
+    check(bits.length===232);
+    const bytes=bits.match(/.{8}/g).map(x=>parseInt(x,2));
+    bytes.push(checksum(bytes));
+    return "#"+base64(bytes);
+  }
+
+  function readView(fragment) {
+    check(fragment.length===41);
+    const bytes=parse(fragment,"#");
+    check(bytes.length===30 && checksum(bytes.subarray(0,29))===bytes[29]);
+    const bits=Array.from(bytes,b=>b.toString(2).padStart(8,"0")).join("");
+    let pos=6;
+    function take(n){pos+=n;return parseInt(bits.slice(pos-n,pos),2)}
+    const fixed=(n,scale)=>(take(n)/2**(n-1)-1)*scale;
+    const mode=take(2),wide=mode===3;
+    const [D,F,C,Z,A,B,T,G]=wide?extended[take(2)]:standard[mode];
+    const depth=BigInt("0b"+bits.slice(pos,pos+D));pos+=D;
+    const fraction=take(F)/2**F,rate=2**(take(3)-4),theme=take(2),phase=take(5);
+    const gained=G?take(G):0,first=depth<=14n;
+    check(theme<3 && (!first || phase===1));
+    const center=[fixed(C,2),fixed(C,2)];
+    let x=fixed(Z,2),y=fixed(Z,2);
+    const dc=depth>96n?0:2**-Number(depth);
+    const linear=()=>wide?expand(fixed(A,1))/2**12:fixed(A,2**-12);
+    const quadratic=()=>wide?expand(fixed(B,1))/2**15:Math.sinh(fixed(B,4))/2**27;
+    const cubic=()=>T?expand(fixed(T,1))/2**27:0;
+    const a=linear(),b=linear(),ax=first?dc:a,ay=first?0:b;
+    const bx=quadratic(),by=quadratic(),tx=cubic(),ty=cubic();
+    check(Math.hypot(...center)<2.01 && Math.hypot(x,y)<2.01 && Math.hypot(ax,ay)>1e-8);
+    // This finite orbit is for the paused frame only. Before advancing,
+    // attach the camera to a nearby expanding reference (Camera.resume).
+    const queue=[],tail=pilot.renderTail;
+    for(let j=0;j<=tail;j++){
+      queue.push([x,y]);
+      if(x*x+y*y<=1024)[x,y]=[x*x-y*y+center[0],2*x*y+center[1]];
+    }
+    const stream=Object.assign(Object.create(orbit.Stream.prototype),
+      {center,queue,head:0,tail,local:true,forward:true});
+    stream.rebuildOrigin();
+    const zoom=Object.assign(Object.create(pilot.Camera.prototype),{
+      depth,skipped:first?1n:BigInt(32+phase),gained,dc,ax,ay,bx,by,tx,ty,stream,
+      initial:[-.735,0],memory:[],seed:hash(bytes),tour:null,pan:null,
+      choice:null,plan:null,nextTurn:depth+1n,sharedPhase:fraction
+    });
+    return {zoom,theme,rate,fraction};
+  }
+
+  function readFrame(fragment) {
+    const bytes=parse(fragment,"#3"),data=new DataView(bytes.buffer);
+    const end=bytes.length-2,seed=hash(bytes.subarray(0,end));
+    check(end>=24 && end<=130 && (seed&65535)===data.getUint16(end,true));
+    let pos=0;
+    function uint() {
+      let n=0n,shift=0n,b;
+      do {
+        check(pos<end && shift<70n);
+        b=bytes[pos++];
+        n|=BigInt(b&127)<<shift;
+        shift+=7n;
+      } while(b&128);
+      return n;
+    }
+    function number(wide=false) {
+      const n=wide?data.getFloat64(pos,true):data.getFloat32(pos,true);
+      pos+=wide?8:4;
+      check(Number.isFinite(n) && Math.abs(n)<32);
+      return n;
+    }
+    const flags=bytes[pos++],theme=flags&3,rate=2**(((flags>>2)&7)-4);
+    const sign=flags&32?1:-1,tail=flags&128?oldTail:pilot.renderTail;
+    const depth=uint(),skipped=uint(),gained=Number(uint()),size=Number(uint());
+    const wide=size>=512,remaining=size-(wide?512:0);
+    check(theme<3 && skipped>=1n && gained<=Number(skipped) && gained<=65535 && remaining<=432);
+    const fraction=(bytes[pos++]|bytes[pos++]<<8|bytes[pos++]<<16)/0x1000000;
+    const center=[number(wide),number(wide)], [cx,cy]=center;
+    check(Math.hypot(cx,cy)<=2.001);
+    const z=Object.create(pilot.Camera.prototype);
+    const dc=depth>96n?0:2**-Number(depth);
+    Object.assign(z,{depth,skipped,gained,seed,dc,initial:[-.735,0],memory:[],
+      tour:null,plan:null,choice:null,pan:null});
+    if(skipped===1n) {
+      check(depth<=14n);
+      Object.assign(z,{ax:dc,ay:0,bx:0,by:0,tx:0,ty:0});
+    } else {
+      for(const name of fields) z[name]=compact();
+      check(Math.hypot(z.ax,z.ay)>1e-8 && Math.hypot(z.ax,z.ay)<.005);
+    }
+    function compact() {
+      if(skipped===1n) return number();
+      const word=new DataView(new ArrayBuffer(4));
+      word.setUint32(0,bytes[pos++]<<8|bytes[pos++]<<16|bytes[pos++]<<24,true);
+      const n=word.getFloat32(0,true);
+      check(Number.isFinite(n) && Math.abs(n)<32);
+      return n;
+    }
+    if(flags&64) z.pan={start:depth,phase:fraction,u:-compact(),v:-compact()};
+    check(pos+Math.ceil(remaining/8)===end);
+    const point=pilot.pole(cx,cy,sign);
+    check(Math.hypot(...point)>.519);
+    const queue=new Array(remaining+1);
+    queue[remaining]=point;
+    for(let j=remaining-1;j>=0;j--) {
+      const branch=bytes[pos+(j>>3)]&(1<<(j%8))?-1:1;
+      const x=queue[j+1][0]-cx,y=queue[j+1][1]-cy;
+      queue[j]=orbit.inverse(x,y,x>=0?branch:0,x>=0?0:branch);
+      check(Math.hypot(...queue[j])>1e-10);
+    }
+    if(skipped===1n) check(Math.hypot(queue[0][0]-cx,queue[0][1]-cy)<1e-6);
+    const stream=z.stream=Object.create(orbit.Stream.prototype);
+    Object.assign(stream,{center,tail,head:0,queue,landing:{point,sign,remaining},local:true});
+    stream.fill();
+    stream.rebuildOrigin();
+    z.nextTurn=depth+BigInt(z.pan?pilot.turnLength+1:1);
+    return {zoom:z,fraction,theme,rate};
+  }
+
   function decode(fragment) {
+    if (fragment.startsWith("#5")) return readView(fragment);
+    if (fragment.startsWith("#4")) return readSeed(fragment);
+    if (fragment.startsWith("#3")) return readFrame(fragment);
     if (fragment.startsWith(legacy)) return restore(fragment);
     const bytes=parse(fragment,prefix), data=new DataView(bytes.buffer);
     const end=bytes.length-2;
@@ -142,16 +383,8 @@ const Position = ((orbit,pilot,sights,director) => {
       if (n>=11) { turns.push(bits&2047); bits>>>=11; n-=11; }
     }
     check(n<8 && !bits && turns.length<=180);
-    let route;
-    if (origin&32768) {
-      route=orbit.choose(seed);
-    } else {
-      const anchor=origin&1023;
-      route=sights.aim(anchor,kinds[(origin>>10)&3]);
-      check(route && director.plan(route,anchor,seed));
-    }
     check(legacyLegs===null || legacyLegs<=turns.length);
-    const zoom=new pilot.Camera(route,pilot.renderTail,legacyLegs ?? turns.length);
+    const zoom=start(seed,origin,legacyLegs ?? turns.length);
     zoom.replay=turns.reverse();
     function advance(steps) {
       for (let i=0; i<=steps; i++) {
@@ -314,7 +547,7 @@ const Position = ((orbit,pilot,sights,director) => {
     return {zoom:z,fraction,rate:2**(speed-4),theme};
   }
 
-  return {encode,decode,prefix,legacy};
+  return {encode,decode,share,prefix,legacy};
 })(typeof module==="undefined" ? MandelOrbit : require("./orbit"),
    typeof module==="undefined" ? Pilot : require("./pilot"),
    typeof module==="undefined" ? Landmarks : require("./landmarks"),

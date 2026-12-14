@@ -15,9 +15,20 @@ async function pixels(page) {
       hash=Math.imul(hash^data[i],16777619);
       if (i%4!==3 && data[i]>90) bright++;
     }
-    return {hash,bright,error:gl.getError(),playing,depth:String(zoom.depth),
+    let sample="";
+    for(let i=0;i<data.length;i+=4*23)sample+=String.fromCharCode(data[i],data[i+1],data[i+2]);
+    return {sample:btoa(sample),hash,bright,error:gl.getError(),playing,depth:String(zoom.depth),
       fraction:motion.fraction,speed:motion.rate,theme};
   });
+}
+
+function sameFrame(actual,expected) {
+  for (const key of ["depth","playing","theme","speed","error"]) assert.equal(actual[key],expected[key],key);
+  assert.ok(Math.abs(actual.fraction-expected.fraction)<.00007);
+  const a=Buffer.from(actual.sample,"base64"),b=Buffer.from(expected.sample,"base64");
+  assert.equal(a.length,b.length);
+  const error=a.reduce((sum,x,i)=>sum+Math.abs(x-b[i]),0)/a.length;
+  assert.ok(error<.5,"mean sampled channel error "+error);
 }
 
 async function run() {
@@ -169,16 +180,16 @@ async function run() {
       assert.ok(a.bright>500);
       await source.locator("#share").click();
       const link=await source.evaluate(()=>window.copied);
-      assert.ok(link.startsWith(prefix+"2"));
-      assert.ok(link.length<80);
+      assert.ok(link.startsWith(prefix+"5"));
+      assert.equal(link.length,prefix.length+40);
       await friend.goto("about:blank");
       await openShare(friend,link);
       const b=await pixels(friend);
-      assert.deepEqual(b,a);
-      assert.deepEqual(await friend.evaluate(()=>window.firstFrame),[a.depth,a.fraction,false]);
+      sameFrame(b,a);
+      assert.deepEqual(await friend.evaluate(()=>window.firstFrame),[a.depth,b.fraction,false]);
       assert.equal(b.playing,false);
       assert.equal(await friend.locator("#error").textContent(),"");
-      console.log("Matching paused GPU frames",a.depth,"URL characters",link.length,"hash",b.hash);
+      console.log("Compared paused GPU frames",a.depth,"URL characters",link.length,"hash",b.hash);
       await friend.keyboard.press("Space");
       await friend.waitForFunction(()=>playing && motion.fraction>.38);
       await friend.keyboard.press("Space");
@@ -225,11 +236,11 @@ async function run() {
     assert.equal(saved.playing,false);
     await friend.locator("#share").click();
     const permalink=await friend.evaluate(()=>window.copied);
-    assert.equal(permalink,prefix+mini);
+    assert.equal(permalink.length,prefix.length+40);
     await openShare(friend,permalink);
     assert.deepEqual(await friend.evaluate(()=>window.firstFrame),["9",.25,false]);
     await friend.waitForTimeout(300);
-    assert.deepEqual(await pixels(friend),saved);
+    sameFrame(await pixels(friend),saved);
     await friend.keyboard.press("Space");
     await friend.waitForFunction(()=>playing && motion.fraction>.26);
     await friend.goto(url+"?p=broken");
@@ -243,7 +254,7 @@ async function run() {
     assert.equal(await friend.evaluate(()=>playing),false);
     await friend.goto(url+"#"+mini);
     await friend.waitForFunction(()=>!playing && zoom.depth===9n && motion.fraction===.25);
-    assert.deepEqual(await pixels(friend),saved);
+    sameFrame(await pixels(friend),saved);
     console.log("First frame paused at 2^9.25, query and fragment match. Invalid links stay stopped.");
     await friend.mouse.click(351,252);
     await friend.waitForFunction(()=>zoom.pan?.phase===.25,null,{timeout:3000});
@@ -255,13 +266,13 @@ async function run() {
       data.setData("text/plain",text);
       document.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data}));
     },permalink);
-    assert.deepEqual(await pixels(friend),saved);
+    sameFrame(await pixels(friend),saved);
     await friend.mouse.click(351,252);
     await friend.waitForFunction(()=>zoom.pan?.phase===.25);
     await friend.locator("#share").click();
     const clicked=await friend.evaluate(()=>window.copied);
     await openShare(friend,clicked);
-    assert.deepEqual(await pixels(friend),manual);
+    sameFrame(await pixels(friend),manual);
     assert.equal(await friend.evaluate(()=>!!ambience),false);
     assert.equal(await friend.locator("#volume").inputValue(),"0");
     await friend.locator("#volume").fill("45");
@@ -317,10 +328,10 @@ async function run() {
     await friend.locator("#volume").press("Home");
     assert.equal(await friend.locator("#volume").inputValue(),"0");
     await friend.waitForFunction(()=>ambience.context.state==="suspended");
-    const count=await friend.evaluate(()=>zoom.tour.aims.length);
+    const priorPan=await friend.evaluate(()=>zoom.pan?.u);
     await friend.mouse.dblclick(351,252);
     await friend.waitForTimeout(360);
-    assert.equal(await friend.evaluate(()=>zoom.tour.aims.length),count);
+    assert.equal(await friend.evaluate(()=>zoom.pan?.u),priorPan);
     await friend.goto(url+"ru/?p="+mini);
     await friend.locator("#book").click();
     assert.equal(await friend.locator("#guide h1").textContent(),"Путешествие по множеству Мандельброта");
@@ -360,6 +371,7 @@ async function run() {
       }
       return diff;
     });
+    assert.match(new URL(friend.url()).searchParams.get("p"),/^5[\w-]{39}$/);
     console.log("Bookmark preview mean channel errors",distances);
     assert.ok(Math.max(...distances)<22);
     await friend.reload();

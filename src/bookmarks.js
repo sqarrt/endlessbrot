@@ -64,7 +64,12 @@ const bookmarks=(()=>{
     select(id);
     // Keep the address in sync even when a visitor arrived via another frame.
     if (document.body.dataset.root && /^https?:$/.test(location.protocol)) {
-      history.replaceState(null,"","?p="+id.slice(1));
+      try {
+        const frame=Position.share(zoom,motion.fraction,motion.rate,theme);
+        history.replaceState(null,"","?p="+frame.slice(1));
+      } catch {
+        history.replaceState({frame:id},"",location.pathname);
+      }
     }
     if (innerWidth<760) panel.close();
   }
@@ -158,7 +163,9 @@ const bookmarks=(()=>{
   get("save-pin").onclick=()=>{
     if (jumping) { notice("wait"); return; }
     if (!zoom || lost) return;
-    const id=Position.encode(zoom,motion.fraction,motion.rate,theme);
+    let id;
+    try { id=Position.encode(zoom,motion.fraction,motion.rate,theme); }
+    catch { notice('pinError'); return; }
     change(rows=>{
       if (rows.some(row=>row.id===id)) { notice("pinExists"); return; }
       // WebGL's default drawing buffer is only valid during the draw task.
@@ -183,7 +190,8 @@ const bookmarks=(()=>{
     resume=playing;
     if (playing) playback(false);
     status.textContent="";
-    active=Position.encode(zoom,motion.fraction,motion.rate,theme);
+    try { active=Position.encode(zoom,motion.fraction,motion.rate,theme); }
+    catch { active=null; }
     refresh();
     get("picks").replaceChildren(...places.map((row,i)=>tile(row,i,false)));
     panel.showModal();
