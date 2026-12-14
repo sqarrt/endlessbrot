@@ -143,7 +143,7 @@ async function run() {
     await language.click();
     await source.mouse.click(448,252);
     await source.waitForTimeout(300);
-    assert.equal(await source.evaluate(()=>zoom.tour.aims.length),0);
+    assert.equal(await source.evaluate(()=>zoom.pan),null);
     assert.equal(await language.getAttribute("aria-expanded"),"false");
     await language.click();
     await source.locator('#languages button[value="fr"]').click();

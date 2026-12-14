@@ -296,3 +296,50 @@ test("Miniature rims approach an attracting cycle beside an escaping region",()=
   assert.equal(Pilot.rimPeriod(plane),0);
   assert.equal(Pilot.rimPeriod({...plane,cx:2}),0);
 });
+
+test("Dense branching scenes retain detail, blank interiors do not",()=>{
+  for(const id of [
+    "#5wV8HWz5SgNZhFzilwXolVguiyKbDKnn8hA1K-0v",
+    "#5AU5tyyRlyQsVwkwOwp14xjApKD_T6bizWLmQwjx",
+    "#5wF_xGzXTUO_EludgIrw5AOgqiUK6xjn8S_LFz1x"
+  ]) {
+    const {zoom:z,fraction}=Position.decode(id);
+    const q=Pilot.chart(z),scale=2**-fraction;
+    const old=Pilot.inspect(q,scale,true,true);
+    const current=Pilot.inspect(q,scale,true);
+    assert.ok(current.web>.75 && current.score>.8);
+    assert.ok(current.score>old.score+.5);
+  }
+  const inside={cx:0,cy:0,x:0,y:0,ax:1,ay:0,bx:0,by:0,tx:0,ty:0,dc:1};
+  assert.equal(Pilot.inspect(inside,.01,true).score,0);
+  assert.equal(Pilot.inspect({...inside,x:5},.01,true).web,0);
+});
+
+test("New inverse branches can be replayed from a local bookmark",()=>{
+  const z=new Pilot.Camera(Director.pick(3,"lace"));
+  while(z.depth<155n) z.double();
+  assert.ok(z.tour.turns.some(n=>(n&1023)>=1002));
+  const r=Position.decode(Position.encode(z,.25,.25,1)).zoom;
+  assert.deepEqual(rows(r),rows(z));
+  assert.deepEqual(r.memory,z.memory);
+});
+
+test("Live starts spend fewer doublings on terminal repetitions",()=>{
+  let original=0,live=0;
+  for(let seed=0;seed<16;seed++) {
+    const route=seed%4 ? Director.pick(seed) : O.choose(seed);
+    for(const fresh of [false,true]) {
+      const z=new Pilot.Camera(route,Pilot.renderTail,0,fresh);
+      const end=z.nextTurn;
+      assert.ok(end>=40n);
+      while(z.depth+1n<end) {
+        if(!z.stream.landing.remaining) {
+          if(fresh) live++; else original++;
+        }
+        z.double();
+      }
+      if(fresh) assert.deepEqual(rows(Position.decode(Position.encode(z,.25,.25,1)).zoom),rows(z));
+    }
+  }
+  assert.ok(live<original*.8);
+});

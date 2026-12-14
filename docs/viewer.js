@@ -1058,13 +1058,18 @@ function createPilot(orbit) {
   // Inspect a neighbourhood using a low-resolution distance field. Reward
   // structure in several directions, contrast and balanced negative space.
   // No named motif, colour or target order is part of the score.
-  function inspect(q,scale,fine=false) {
+  function inspect(q,scale,fine=false,legacy=false) {
     const w=fine ? 33 : 15, h=fine ? 21 : 9;
     const dx=3.458/(w-1), dy=1.976/(h-1);
     const values=new Float32Array(w*h), sectors=new Float32Array(9);
+    let unresolved=0,ink=0,thread=0,open=0;
     let sum=0, sum2=0, dark=0, xx=0, yy=0, xy=0, edge=0, bends=0;
     for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
-      const d=distance(q,(i-(w-1)/2)*dx*scale,(j-(h-1)/2)*dy*scale,360)/scale;
+      const d=distance(q,(i-(w-1)/2)*dx*scale,(j-(h-1)/2)*dy*scale,legacy ? 360 : renderTail)/scale;
+      if (!d) unresolved++;
+      else if (d<.0003) ink++;
+      else if (d<.01) thread++;
+      else open++;
       const a=1/(1+12*d), k=i+w*j;
       values[k]=a;
       sectors[Math.floor(3*i/w)+3*Math.floor(3*j/h)]+=a;
@@ -1089,7 +1094,12 @@ function createPilot(orbit) {
       +.15*clamp(bends*density/27)+.11*clamp(contrast*3.7));
     const signature=Array.from(sectors,s=>Math.round(s*255/(w*h/9)));
     signature.push(Math.round(variety*255),Math.round(255*dark/(w*h)));
-    return {score,signature};
+    // Separate true interiors from thin filaments. A web has dense strands,
+    // visible detail between them and gaps wide enough to read at this scale.
+    const n=w*h;
+    const web=legacy ? 0 : clamp((.32-unresolved/n)*6)*clamp(ink/n*5.5)*
+      clamp(thread/n*3.6)*clamp(open/n*8)*clamp((dark/n-.2)*5);
+    return {score:Math.max(score,web*(.74+.14*variety+.12*clamp(bends*density/8))),signature,web};
   }
 
   function difference(a,b) {
@@ -1210,11 +1220,12 @@ function createPilot(orbit) {
   // Sample the journey and the destination separately. Accelerate the
   // chart between samples just as the real camera will, so a small feature
   // twenty or thirty doublings ahead can be evaluated at its own scale.
-  function approach(view,depth,memory) {
+  function approach(view,depth,memory,legacy=false) {
     const z=preview(view,depth);
     const arrival=arrivalTime(view.p,view.points);
     const hold=duration(arrival,view.stay);
-    let total=0, low=1, variation=0, previous=null, end=0;
+    let total=0, low=1, variation=0, previous=null, end=0, peak=0, web=0;
+    let shape,change=0;
     const samples=14;
     for (let i=1,d=0; i<=samples; i++) {
       const at=Math.round(i*hold/samples);
@@ -1223,9 +1234,22 @@ function createPilot(orbit) {
       // destination. No preference for any particular motif or symmetry.
       const k=view.stay ? 0 : panWeight(at);
       const q=k ? shift(chart(z),-view.u*k,-view.v*k) : chart(z);
-      const coarse=inspect(q,1);
-      const fine=i>samples-5 ? inspect(q,1,true) : coarse;
+      const coarse=inspect(q,1,false,legacy);
+      const fine=i>samples-5 || coarse.web>.5 ? inspect(q,1,true,legacy) : coarse;
+      const detail=Math.min(coarse.web,fine.web);
+      peak=Math.max(peak,detail); web+=detail;
       const score=.4*coarse.score+.6*fine.score;
+      // Angular magnitudes change little under rotation. A spiral merely
+      // spinning in place should not earn the same credit as new geometry.
+      if(!legacy) {
+        const next=describe(q);
+        if(shape) {
+          let delta=0;
+          for(let j=0;j<next.length;j++) delta+=Math.abs(next[j]-shape[j]);
+          change+=clamp((delta-.65)/2.6);
+        }
+        shape=next;
+      }
       const signature=fine.signature;
       total+=score;
       if (i>samples-3) end+=score;
@@ -1242,7 +1266,10 @@ function createPilot(orbit) {
     }
     const merit=.42*total/samples+.12*low+.30*end/3+.21*variation/(samples-1)
       -.35*repeat-.20*clamp((hold-arrival-4)/18);
-    return {merit,hold,signature,arrival};
+    const bonus=legacy ? 0 : .18*peak+.12*clamp(web/4)
+      +.32*change/(samples-1)-.17*variation/(samples-1)
+      -.16*clamp((hold-arrival-4)/6)-.09*clamp((web-7)/5);
+    return {merit:merit+bonus,hold,signature,arrival};
   }
 
   // The original 31 x 23 grid never uses codes 713..1023. Reuse 289
@@ -1268,6 +1295,32 @@ function createPilot(orbit) {
     return best;
   }
 
+  // Follow the critical orbit for part of the inverse itinerary. Returning
+  // near zero folds a branch into finer branches instead of immediately
+  // winding around a fixed point. Fit the detour to the current leg.
+  const branchStart=extended+17*17;
+  function branching(q,u,v,path,sign) {
+    const guide=[];
+    let x=0,y=0;
+    for(let i=path.length;i<432 && x*x+y*y<4;i++) {
+      guide.push([x,y]);
+      const a=x*x-y*y+q.cx;
+      y=2*x*y+q.cy; x=a;
+    }
+    let lo=6,hi=guide.length,best,error=Infinity;
+    for(let i=0;i<7 && lo<=hi;i++) {
+      const n=Math.floor((lo+hi)/2);
+      const view=target(q,u,v,path.concat(guide.slice(0,n)),sign);
+      if(!view) { hi=n-1; continue; }
+      const delta=36-arrivalTime(view.p,view.points);
+      if(Math.abs(delta)<error) { best=view; error=Math.abs(delta); }
+      if(error<=1) break;
+      if(delta>0) lo=n+1;
+      else hi=n-1;
+    }
+    return error<=7 ? best : null;
+  }
+
   function replayTurn(q,seed,depth,code,legacy) {
     let view;
     if (code===0) {
@@ -1275,13 +1328,15 @@ function createPilot(orbit) {
     } else {
       const cell=code&1023;
       const [ox,oy]=gridOrigin(generator(blockHash(seed,depth)));
-      const long=cell>=extended;
+      const branch=cell>=branchStart;
+      const long=cell>=extended && !branch;
       const grid=long ? 7+(cell-extended)%17+31*(3+Math.floor((cell-extended)/17)) : cell;
-      const u=grid===1 ? 0 : (grid%31+ox)*.081;
-      const v=grid===1 ? 0 : (Math.floor(grid/31)+oy)*.081;
+      const site=branch && regions(q,generator(blockHash(seed,depth)))[cell-branchStart];
+      const u=site ? site.u : grid===1 ? 0 : (grid%31+ox)*.081;
+      const v=site ? site.v : grid===1 ? 0 : (Math.floor(grid/31)+oy)*.081;
       const path=trace(q,u,v,4096);
       const sign=code&1024 ? 1 : -1;
-      view=path && (long ? deeper(q,u,v,path,sign,seed,depth,cell) : target(q,u,v,path,sign));
+      view=path && (branch ? branching(q,u,v,path,sign) : long ? deeper(q,u,v,path,sign,seed,depth,cell) : target(q,u,v,path,sign));
       if (!view) throw new Error("Не удалось восстановить поворот");
       view.cell=cell;
     }
@@ -1309,23 +1364,27 @@ function createPilot(orbit) {
   // doesn't win on the merit of a single image.
   function* search(q,seed,depth,memory,legacySearch=false) {
     const random=generator(blockHash(seed,depth));
-    const straight=approach({p:q,points:[[q.x,q.y]],stay:true},depth,memory);
+    const straight=approach({p:q,points:[[q.x,q.y]],stay:true},depth,memory,legacySearch);
     const sites=regions(q,random);
     yield;
     let best=null, highest=-Infinity;
+    // The remaining 22 bookmark codes identify an alternate path through
+    // a reproducible site. Keep the original site order for old seed links.
+    if(!legacySearch) sites.push(...sites.slice(0,10).map(({u,v},i)=>({u,v,cell:branchStart+i})));
     for (const {u,v,cell} of sites) {
       const path=trace(q,u,v,4096);
       if (!path) continue;
       const x=cell%31-7,y=Math.floor(cell/31)-3;
-      const long=x>=0 && x<17 && y>=0 && y<17;
+      const branch=cell>=branchStart;
+      const long=!branch && x>=0 && x<17 && y>=0 && y<17;
       for (const sign of [-1,1]) {
         const key=long ? extended+x+17*y : cell;
         const view=long && deeper(q,u,v,path,sign,seed,depth,key);
-        const candidate=view || target(q,u,v,path,sign);
+        const candidate=branch ? branching(q,u,v,path,sign) : view || target(q,u,v,path,sign);
         if (!candidate) continue;
         const radius=Math.hypot(candidate.u,candidate.v);
         if (radius>1.02 || (q.repeating && radius<.06)) continue;
-        const rating=approach(candidate,depth,memory);
+        const rating=approach(candidate,depth,memory,legacySearch);
         const familiarity=cycleCost(memory,sign);
         // Keep the journey score and the repetition penalty in control.
         const rim=legacySearch ? 0 : rimPeriod(candidate.p);
@@ -1413,12 +1472,23 @@ function createPilot(orbit) {
   }
 
   class Camera extends orbit.Zoom {
-    constructor(route,tail=renderTail,legacyLegs=0) {
+    constructor(route,tail=renderTail,legacyLegs=0,liveStart=false) {
       super(route,tail);
       // Start with a finite preperiodic reference as well. This makes every
       // frame self contained, even if it is shared before the first turn.
-      const start=initialTarget(this,route);
+      let start=initialTarget(this,route);
       if (!start) throw new Error("Не удалось построить начальную орбиту");
+      // Fill the first approach with a detour if it would otherwise spend
+      // many doublings on the terminal spiral. Old routes retain their start.
+      let detour=false;
+      if(liveStart && arrivalTime(start.p,start.points)<32) {
+        const next=branching(chart(this),0,0,start.points.slice(0,-1),start.sign);
+        if(next && arrivalTime(next.p,next.points)>=34 &&
+           Math.hypot(next.p.cx-start.p.cx,next.p.cy-start.p.cy)<.0003) {
+          start=next;
+          detour=true;
+        }
+      }
       this.nextTurn=BigInt(duration(arrivalTime(start.p,start.points),false,legacyLegs>0,true));
       this.stream.steer([start.p.cx,start.p.cy],start.points,start.sign,this.skipped);
       this.initial=this.stream.center.slice();
@@ -1428,7 +1498,7 @@ function createPilot(orbit) {
       this.pan=null;
       this.plan=null;
       this.choice=null;
-      this.tour={turns:[],jumps:[],aims:[],legacyLegs};
+      this.tour=detour ? null : {turns:[],jumps:[],aims:[],legacyLegs};
     }
 
     // A shared view has a finite forward orbit which may escape. Choose
@@ -3764,7 +3834,7 @@ function newRoute() {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     try {
       const route = seed%4 ? Director.pick(seed, "auto", routeHistory) : MandelOrbit.choose(seed);
-      zoom = new Pilot.Camera(route, tail);
+      zoom = new Pilot.Camera(route, tail, 0, true);
       routeHistory.push({kind:route.landmark?.kind, anchor:route.anchor, center:route.center});
       if (routeHistory.length > 16) routeHistory.shift();
       cancelJump();

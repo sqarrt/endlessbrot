@@ -155,7 +155,7 @@ function newRoute() {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     try {
       const route = seed%4 ? Director.pick(seed, "auto", routeHistory) : MandelOrbit.choose(seed);
-      zoom = new Pilot.Camera(route, tail);
+      zoom = new Pilot.Camera(route, tail, 0, true);
       routeHistory.push({kind:route.landmark?.kind, anchor:route.anchor, center:route.center});
       if (routeHistory.length > 16) routeHistory.shift();
       cancelJump();
