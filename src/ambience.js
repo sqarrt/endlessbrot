@@ -1,63 +1,109 @@
 "use strict";
 
-// Read a common disk of the visible frame so a bookmark sounds alike on
-// portrait and landscape screens. Never convert the whole depth to Number.
+// Sample the quantities that feed the shader BEFORE palette and lighting.
+// Use the same perturbation, rebasing threshold, smooth escape index and
+// derivative as sampleSet. No GPU readback or global float coordinates.
+function acousticSample(camera,q,u,v,scale,horizon) {
+  const {stream,dc}=camera;
+  const p=Pilot.shift(q,u,v);
+  const x2=u*u-v*v, y2=2*u*v;
+  const bx=camera.bx+camera.tx*u-camera.ty*v;
+  const by=camera.by+camera.tx*v+camera.ty*u;
+  let dx=camera.ax*u-camera.ay*v+bx*x2-by*y2;
+  let dy=camera.ax*v+camera.ay*u+bx*y2+by*x2;
+  let ax=p.ax,ay=p.ay,weight=1;
+  let path=stream.queue,j=stream.head;
+  for (let i=0;i<horizon;i++) {
+    let [rx,ry]=path[j];
+    const x=rx+dx,y=ry+dy,d2=x*x+y*y;
+    if (d2>256) {
+      const log=.5*Math.log(d2);
+      const n=Number(camera.skipped%32n)+i+1-Math.log2(log);
+      const mag=Math.max(1e-20,Math.sqrt(ax*ax+ay*ay));
+      const distance=Math.sqrt(d2)*log*weight/(mag*scale);
+      const normal=(y*ax-x*ay)/(mag*Math.sqrt(d2));
+      const t=Math.max(0,Math.min(1,(horizon-i)/128));
+      return {n,distance,normal,visible:t*t*(3-2*t)};
+    }
+    if (d2<dx*dx+dy*dy) {
+      path=stream.origin; j=0; rx=ry=0; dx=x; dy=y;
+    }
+    const next=2*(x*ax-y*ay)+dc*weight;
+    ay=2*(x*ay+y*ax); ax=next;
+    if (ax*ax+ay*ay>1e24) {
+      ax*=2**-24; ay*=2**-24; weight*=2**-24;
+    }
+    const nx=(2*rx+dx)*dx-(2*ry+dy)*dy+dc*u;
+    dy=(2*rx+dx)*dy+(2*ry+dy)*dx+dc*v;
+    dx=nx;
+    j++;
+  }
+  return {n:0,distance:0,normal:0,visible:0};
+}
+
+// Map a 32-iteration colour cycle to five related notes, with continuous
+// crossfades at the seam. The palette itself has no role in this mapping.
+const tones=[0,3,5,7,10];
+const pitch=degree=>55*2**(Math.floor(degree/5)+tones[degree%5]/12);
 function soundField(camera,fraction) {
   const scale=2**-fraction, [x,y]=camera.offset(fraction);
-  const q=Pilot.shift(Pilot.chart(camera),x*scale,y*scale);
-  const phase=Number(camera.depth%24n)+fraction;
-  const tau=2*Math.PI;
-  const energy=Array(7).fill(0);
-  let density=0, edges=0, leftRight=0, topBottom=0;
-  for (const r of [.16,.4,.76,1.18]) {
+  const bands=[0,0,0,0,0], harmonics=[0,0,0,0,0,0,0];
+  const points=[], tau=2*Math.PI;
+  let edges=0,light=0,density=0,balance=0,slope=0;
+  camera.stream.fill();
+  const q=Pilot.chart(camera);
+  const horizon=camera.stream.tail-(camera.gained || 0)*(1-fraction);
+  for (const r of [.09,.23,.43,.65,.90,1.19]) {
     const ring=[];
     for (let j=0;j<32;j++) {
-      const theta=tau*j/32, u=Math.cos(theta), v=Math.sin(theta);
-      const distance=Pilot.distance(q,r*u*scale,r*v*scale,320)/scale;
-      const a=1/(1+16*distance);
-      ring.push(a);
-      density+=a;
-      leftRight+=a*u;
-      topBottom+=a*v;
+      const angle=tau*j/32, u=r*Math.cos(angle),v=r*Math.sin(angle);
+      const sample=acousticSample(camera,q,(u+x)*scale,(v+y)*scale,scale,horizon);
+      const {n,distance,normal,visible}=sample;
+      const glow=visible*Math.exp(-1.52*Math.sqrt(distance));
+      const edge=glow/(1+18*distance);
+      const phase=((n%32+32)%32)*5/32;
+      const k=Math.floor(phase), f=phase-k;
+      const strength=glow*(.2+.8*Math.min(1,100*distance))/(.18+r);
+      bands[k]+=strength*(1-f);
+      bands[(k+1)%5]+=strength*f;
+      density+=edge;
+      balance+=u*glow;
+      light+=glow;
+      slope+=normal*glow;
+      ring.push(edge);
+      points.push({u,v,phase,normal,edge,glow});
     }
-    // Angular Fourier magnitudes become the relative strengths of the chord.
-    for (let k=1;k<=energy.length;k++) {
-      let re=0,im=0;
+    for (let j=0;j<32;j++) edges+=Math.abs(ring[j]-ring[(j+1)%32]);
+    for (let k=1;k<=7;k++) {
+      let a=0,b=0;
       for (let j=0;j<32;j++) {
-        const angle=tau*k*j/32;
-        re+=ring[j]*Math.cos(angle);
-        im+=ring[j]*Math.sin(angle);
-        if (k===1) edges+=Math.abs(ring[j]-ring[(j+1)%32]);
+        a+=ring[j]*Math.cos(tau*k*j/32);
+        b+=ring[j]*Math.sin(tau*k*j/32);
       }
-      energy[k-1]+=Math.hypot(re,im)/128;
+      harmonics[k-1]+=Math.hypot(a,b);
     }
   }
-  // The orbit at the centre controls the stereo drift and overtone colour.
-  let a=q.x,b=q.y, real=0,imag=0;
-  for (let i=0;i<16 && a*a+b*b<=4;i++) {
-    real+=a/16;
-    imag+=b/16;
-    [a,b]=[a*a-b*b+q.cx,2*a*b+q.cy];
+  const detail=Math.min(1,edges/47);
+  const depth=density/points.length;
+  const pan=Math.tanh(6*balance/(light+1));
+  const colour=Math.tanh(5*slope/(light+1));
+  const power=Math.hypot(...harmonics)||1;
+  const shape=harmonics.map(h=>h/power);
+  const levels=Array(15).fill(0);
+  // A changing bass fundamental, an open voicing above it and high
+  // harmonics picked by the actual angular structure of the view.
+  for (let i=0;i<5;i++) {
+    const weight=bands[i]**6;
+    levels[i]+=weight;
+    levels[i+5]+=weight*.68;
+    levels[i+8]+=weight*(.18+shape[1]);
+    levels[i+10]+=weight*(.15+.6*depth);
   }
-  const depth=density/128, detail=Math.min(1,edges/42);
-  const pan=Math.tanh(leftRight/24+imag*.45);
-  const colour=Math.tanh(topBottom/25+real*.65);
-  const tide=.5+.5*Math.cos(tau*phase/12+colour*2);
-  const levels=[.045+.061*depth+.025*tide,.055+.065*(1-depth)+.02*(1-tide)];
-  for (let k=0;k<energy.length;k++) {
-    const strength=Math.min(1,energy[k]*9);
-    const swell=.5+.5*Math.cos(tau*phase*(k+1)/24+2*k+colour);
-    const high=k>=4;
-    const chord=k===2 ? tide : k===4 ? 1-tide : 1;
-    levels.push((high ? .105 : .19)*(.16+.84*strength)*(.25+.75*swell)*
-      (high ? .36+.64*detail : 1)*chord);
-  }
-  // Sparse glass-like blooms tied to the zoom, not to a wall-clock timer.
-  const bells=energy.slice(0,5).map((value,k)=>{
-    const wave=.5+.5*Math.cos(tau*phase*(5+k)/24+k*2.4+colour+pan*1.6);
-    return (.022+.085*Math.min(1,value*10))*wave**8*(.5+.5*detail);
-  });
-  return {levels:[...levels,...bells],pan,colour,detail,depth};
+  const norm=Math.hypot(...levels)||1;
+  for (let i=0;i<levels.length;i++) levels[i]*=.22/norm;
+  for (let i=0;i<7;i++) levels[i+8]+=.16*shape[i]**3*detail;
+  if (light<1) levels[0]+=.09*(1-light);
+  return {levels,points,pan,colour,detail,depth};
 }
 
 class Ambience {
@@ -98,34 +144,73 @@ class Ambience {
     echo.connect(damp).connect(gain(.37)).connect(echo);
     damp.connect(gain(.42)).connect(reverb);
 
-    // Open fifths, suspended chords and a pentatonic upper register.
-    const notes=[0,12,19,24,27,34,38,43,48,36,39,43,46,50];
-    this.voices=notes.map((note,i)=>{
+    this.nextNote=0;
+    this.scan=0;
+    this.mix=mix;
+    this.reverb=reverb;
+    this.echo=echo;
+    this.filter=context.createBiquadFilter();
+    this.filter.Q.value=.45;
+    this.filter.connect(mix);
+    this.filter.connect(reverb);
+    this.voices=Array.from({length:15},(_,i)=>{
       const volume=gain(0), stereo=context.createStereoPanner();
-      volume.connect(stereo);
-      stereo.connect(mix);
-      stereo.connect(reverb);
-      if (i>=4) stereo.connect(echo);
-      const frequency=55*2**(note/12);
-      for (const cents of (i===0 || i>=9 ? [0] : [-3,3])) {
+      volume.connect(stereo).connect(this.filter);
+      for (const cents of [-3,3]) {
         const osc=context.createOscillator();
-        osc.frequency.value=frequency;
+        osc.type=cents<0 ? "triangle" : "sine";
+        osc.frequency.value=pitch(i);
         osc.detune.value=cents;
-        osc.connect(gain(cents ? .54 : 1)).connect(volume);
+        osc.connect(gain(.56)).connect(volume);
         osc.start();
       }
       return {gain:volume.gain,pan:stereo.pan};
     });
   }
 
+  // Follow a spiral through the samples. A ridge near the scanned point
+  // excites a short resonant tone at its own position in the stereo field.
+  bloom(field,time) {
+    const {points,detail}=field, ctx=this.context;
+    let best=-1,point;
+    for (let j=0;j<6;j++) {
+      const p=points[(this.scan+5*j)%points.length];
+      const strength=p.glow*(.3+Math.abs(p.normal))+.5*p.edge;
+      if (strength>best) { best=strength; point=p; }
+    }
+    this.scan=(this.scan+43)%points.length;
+    this.nextNote=time+.7+2.6*(1-detail)+.6*(1-point.edge);
+    if (best<.12) return;
+    const note=10+Math.round(point.phase)+Math.round(2*point.v+point.normal);
+    const stereo=ctx.createStereoPanner();
+    stereo.pan.value=point.u*.8;
+    stereo.connect(this.mix);
+    stereo.connect(this.echo);
+    stereo.connect(this.reverb);
+    const attack=.09+.4*(1-detail);
+    for (const ratio of [1,2.003,3.01]) {
+      const osc=ctx.createOscillator(), envelope=ctx.createGain();
+      const peak=(.055+.055*point.glow)*(ratio===1 ? 1 : .45*detail/ratio);
+      osc.frequency.value=pitch(note)*ratio;
+      envelope.gain.setValueAtTime(0,time);
+      envelope.gain.linearRampToValueAtTime(peak,time+attack);
+      envelope.gain.exponentialRampToValueAtTime(.00001,time+attack+4/ratio);
+      osc.connect(envelope).connect(stereo);
+      osc.start(time);
+      osc.stop(time+attack+4/ratio+.01);
+    }
+  }
+
   update(field,time=this.context.currentTime) {
     this.voices.forEach(({gain,pan},i)=>{
-      const spread=i<2 ? .15 : .93;
+      const spread=i<5 ? .15 : .93;
       const drift=Math.sin(i*2.4+field.colour*1.6);
-      pan.setTargetAtTime(spread*(.55*drift+.45*field.pan),time,1.3);
-      gain.setTargetAtTime(field.levels[i],time,i>=9 ? .32 : 1.15);
+      pan.setTargetAtTime(spread*(.55*drift+.45*field.pan),time,.6);
+      gain.setTargetAtTime(field.levels[i],time,i<5 ? .85 : .45);
     });
-    this.wet.gain.setTargetAtTime(.49+.32*(1-field.depth),time,1.5);
+    this.filter.frequency.setTargetAtTime(240+2600*field.detail**2+280*field.depth,time,.5);
+    this.wet.gain.setTargetAtTime(.44+.38*(1-field.depth),time,1);
+    if (time>=this.nextNote) this.bloom(field,time);
   }
 
   volume(value,time=this.context.currentTime) {

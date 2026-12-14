@@ -159,7 +159,7 @@ async function run() {
       await friend.locator("#random").click();
       assert.deepEqual(await friend.evaluate(()=>[location.hash,location.search,playing,String(zoom.depth)]),["","",true,"0"]);
     }
-    for (const width of [320,355,360,393,394,467,470,610,770,841,1280]) {
+    for (const width of [320,355,360,393,394,467,470,601,610,701,770,841,1280]) {
       await source.setViewportSize({width,height:640});
       const failures=await source.evaluate(()=>{
         const failures=[];
@@ -168,9 +168,20 @@ async function run() {
           localize(code);
           const r=document.querySelector("nav").getBoundingClientRect();
           const brand=document.querySelector(".brand").getBoundingClientRect();
+          const audio=document.querySelector(".audio");
           const menu=language.getBoundingClientRect();
+          const slider=audio.getBoundingClientRect();
+          element("mantissa").textContent="9.99 × 10";
+          element("exponent").textContent="301030";
+          const scale=element("scale").getBoundingClientRect();
+          const shifted=[audio,language].some((node,i)=>{
+            const before=[slider,menu][i], after=node.getBoundingClientRect();
+            return before.left!==after.left || before.top!==after.top;
+          });
+          label();
           if (r.left<0 || r.right>innerWidth || r.bottom>innerHeight ||
-              brand.right>=menu.left || menu.right>=element("scale").getBoundingClientRect().left ||
+              shifted || brand.right>=slider.left || slider.right>=menu.left ||
+              scale.left<0 || scale.right>=slider.left || (scale.top<brand.bottom && scale.left<=brand.right) ||
               document.documentElement.lang!==code || document.dir!==(code==="ar"?"rtl":"ltr") ||
               !element("play").title || element("speed").textContent.includes("{")) failures.push(code);
         }
@@ -218,8 +229,8 @@ async function run() {
     await friend.goto(clicked);
     assert.deepEqual(await pixels(friend),manual);
     assert.equal(await friend.evaluate(()=>!!ambience),false);
-    await friend.locator("#sound").click();
-    assert.ok(await friend.locator("#mixer").isVisible());
+    assert.equal(await friend.locator("#volume").inputValue(),"0");
+    await friend.locator("#volume").fill("45");
     await friend.locator("#volume").press("ArrowRight");
     assert.equal(await friend.locator("#volume").inputValue(),"46");
     await friend.locator("#volume").blur();
@@ -251,8 +262,27 @@ async function run() {
     assert.notDeepEqual(audio.field,audio.deep);
     await friend.keyboard.press("Space");
     await friend.waitForFunction(()=>ambience.context.state==="suspended");
+    const harmony=await friend.evaluate(()=>{
+      const before=soundField(zoom,motion.fraction);
+      element("palette").click();
+      const after=soundField(zoom,motion.fraction);
+      const roots=new Set();
+      for (const seed of [0,1,2,9,11,41,51,101]) {
+        const camera=new Pilot.Camera(Director.pick(seed));
+        while (camera.depth<13n) camera.double();
+        const bass=soundField(camera,.25).levels.slice(0,5);
+        roots.add(bass.indexOf(Math.max(...bass)));
+      }
+      return [JSON.stringify(before)===JSON.stringify(after),roots.size];
+    });
+    assert.ok(harmony[0] && harmony[1]>=3,"palette-independent, geometry-driven harmony");
     await friend.keyboard.press("m");
-    assert.equal(await friend.locator("#sound").getAttribute("aria-pressed"),"false");
+    assert.equal(await friend.locator("#volume").inputValue(),"0");
+    await friend.keyboard.press("m");
+    assert.equal(await friend.locator("#volume").inputValue(),"46");
+    await friend.locator("#volume").press("Home");
+    assert.equal(await friend.locator("#volume").inputValue(),"0");
+    await friend.waitForFunction(()=>ambience.context.state==="suspended");
     const count=await friend.evaluate(()=>zoom.tour.aims.length);
     await friend.mouse.dblclick(351,252);
     await friend.waitForTimeout(360);

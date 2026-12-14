@@ -9,14 +9,22 @@ let renderer, zoom, timer, maxSize, noticeTimer;
 let request = 0, theme = Number(document.body.dataset.theme), playing = false, lost = false, jumping = 0;
 let screenWidth = 0, screenHeight = 0;
 
-const sound=element("sound"), volume=element("volume"), mixer=element("mixer");
-let ambience, soundOn=false, suspendTimer, mixerTimer, nextSound=0;
+const volume=element("volume");
+let ambience, suspendTimer, nextSound=0, lastVolume=45;
+function updateLevel() {
+  const level=volume.value+"%";
+  volume.parentElement.dataset.muted=String(!volume.valueAsNumber);
+  volume.style.setProperty("--level",level);
+  volume.setAttribute("aria-valuetext",level);
+  element("level").textContent=level;
+}
+volume.value=0;
+updateLevel();
 function audioLevel() { return (volume.valueAsNumber/100)**1.5; }
 
 function soundFailed() {
-  soundOn=false;
-  sound.setAttribute("aria-pressed","false");
-  mixer.hidden=true;
+  volume.value=0;
+  updateLevel();
   ambience?.context.close().catch(()=>{});
   ambience=null;
   notice("silent");
@@ -25,7 +33,7 @@ function soundFailed() {
 function syncSound() {
   if (!ambience) return;
   clearTimeout(suspendTimer);
-  const audible=soundOn && playing && !document.hidden && !jumping && !lost;
+  const audible=volume.valueAsNumber && playing && !document.hidden && !jumping && !lost;
   if (audible) {
     ambience.context.resume().catch(soundFailed);
     nextSound=0;
@@ -35,45 +43,28 @@ function syncSound() {
   }
 }
 
-function openMixer() {
-  if (!soundOn || !languageMenu.hidden) return;
-  mixer.hidden=false;
-  clearTimeout(mixerTimer);
-  mixerTimer=setTimeout(()=>{
-    if (document.activeElement!==volume && !mixer.matches(":hover")) mixer.hidden=true;
-  },2800);
-}
-
-sound.onclick=event=>{
-  if (event.detail) sound.blur();
+function applyVolume() {
+  const wasMuted=volume.parentElement.dataset.muted==="true";
+  updateLevel();
   try {
-    if (!ambience) {
-      const context=new AudioContext();
-      ambience=new Ambience(context);
-    }
-    soundOn=!soundOn;
-    if (soundOn && !volume.valueAsNumber) volume.value=45;
-    sound.setAttribute("aria-pressed",String(soundOn));
-    element("level").textContent=volume.value+"%";
-    if (soundOn) {
-      openMixer();
-      if (!playing) notice("listen");
+    if (volume.valueAsNumber) {
+      lastVolume=volume.valueAsNumber;
+      ambience ??= new Ambience(new AudioContext());
+      if (wasMuted) {
+        syncSound();
+        if (!playing) notice("listen");
+      } else if (playing && !jumping && !lost && !document.hidden) {
+        ambience.volume(audioLevel());
+      }
     } else {
-      mixer.hidden=true;
+      syncSound();
       if (noticeKey==="listen") { noticeKey=null; element("notice").textContent=""; }
     }
-    syncSound();
     show();
   } catch { soundFailed(); }
-};
-sound.onpointerenter=sound.onfocus=openMixer;
-mixer.onpointerleave=()=>{ if (!mixer.hidden) openMixer(); };
-volume.onblur=()=>{ if (!mixer.hidden) openMixer(); };
-volume.oninput=()=>{
-  element("level").textContent=volume.value+"%";
-  if (soundOn && playing && !jumping && !lost) ambience.volume(audioLevel());
-  openMixer();
-};
+}
+volume.oninput=applyVolume;
+volume.onfocus=volume.onblur=show;
 volume.onchange=()=>{ if (volume.matches(":focus") && !volume.matches(":focus-visible")) volume.blur(); };
 
 function show() {
@@ -82,7 +73,6 @@ function show() {
   if (playing) timer = setTimeout(() => {
     if (!languageMenu.hidden || document.activeElement===volume) return;
     if (!document.hasFocus() || !controls.matches(":hover, :focus-within") && document.activeElement!==language) {
-      mixer.hidden=true;
       document.body.classList.add("idle");
     }
   }, 3500);
@@ -215,7 +205,7 @@ function frame(now) {
   }
   if (!playing) return;
   motion.step(zoom, now);
-  if (soundOn && now>=nextSound) {
+  if (ambience && volume.valueAsNumber && now>=nextSound) {
     try {
       ambience.update(soundField(zoom,motion.fraction));
       if (!nextSound) ambience.volume(audioLevel());
@@ -279,7 +269,7 @@ function localize(code) {
   document.documentElement.lang=code;
   document.documentElement.dir=code==="ar" ? "rtl" : "ltr";
   element("locale-code").textContent=code.toUpperCase();
-  setAction("sound",words.sound,"M");
+  setAction("volume",words.sound,"M");
   volume.setAttribute("aria-label",words.volume);
   language.title=words.language;
   for (const [node,key] of [[language,"language"],[canvas,"canvas"],[controls,"controls"],
@@ -305,7 +295,6 @@ function localize(code) {
 }
 
 function toggleLanguages(open,restoreFocus=true) {
-  if (open) mixer.hidden=true;
   languageMenu.hidden=!open;
   language.setAttribute("aria-expanded",String(open));
   if (open) languageMenu.querySelector('[aria-checked="true"]').focus();
@@ -465,13 +454,7 @@ document.onfullscreenchange = () => {
   resize();
 };
 document.onkeydown = event => {
-  if (!mixer.hidden && event.key==="Escape") {
-    sound.focus();
-    mixer.hidden=true;
-    return;
-  }
   if (event.target===volume && event.code!=="KeyM") return;
-  if (event.target===sound && (event.code==="Space" || event.code==="Enter")) return;
   if (!languageMenu.hidden) {
     const items=Array.from(languageMenu.children);
     const i=items.indexOf(document.activeElement);
@@ -490,8 +473,16 @@ document.onkeydown = event => {
   }
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (!element("invalid").hidden && event.code!=="KeyR") return;
+  if (event.code==="KeyM") {
+    event.preventDefault();
+    if (!event.repeat) {
+      volume.value=volume.valueAsNumber ? 0 : lastVolume;
+      applyVolume();
+    }
+    return;
+  }
   const id = {
-    Space:"play", KeyM:"sound", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
+    Space:"play", KeyR:"random", KeyF:"full", KeyC:"palette", KeyS:"photo",
     Equal:"faster", Minus:"slower", ArrowUp:"faster", ArrowDown:"slower",
     NumpadAdd:"faster", NumpadSubtract:"slower"
   }[event.code];
@@ -578,11 +569,7 @@ canvas.addEventListener("webglcontextlost", e => {
 });
 canvas.addEventListener("webglcontextrestored", initGraphics);
 document.onvisibilitychange = syncAnimation;
-document.onpointermove = show;
-document.onpointerdown = event=>{
-  if (!event.target.closest(".audio")) mixer.hidden=true;
-  show();
-};
+document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
   const match=text.match(/(?:#|[?&]p=)((?:2|v1\.)[A-Za-z0-9_-]+)/);
