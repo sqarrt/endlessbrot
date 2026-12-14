@@ -2447,7 +2447,7 @@ const places=[
   {"id":"#2QAldgTwmBcQJEHL8","depth":16.25,"file":"places/04.webp"},
   {"id":"#2u2EJmhsgJsQJgAFqKznIAKmT","depth":128.25,"file":"places/05.webp"},
   {"id":"#2eQAAAACgBsQJDYho","depth":13.25,"file":"places/06.webp"},
-  {"id":"#2makcugUgBcQJADy-","depth":0.25,"file":"places/07.webp"},
+  {"id":"#2mAy78NQgJsQJUGnbO_Ik","depth":80.25,"file":"places/07.webp?v=2"},
   {"id":"#2MxTpaUknJsQJO0kDTls","depth":59.25,"file":"places/08.webp"},
   {"id":"#2oKJL2GwsBcQJCU8W","depth":9.25,"file":"places/09.webp"},
   {"id":"#2x5ST-ygvBsQJJsD2","depth":38.25,"file":"places/10.webp"},
