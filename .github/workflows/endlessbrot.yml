@@ -95,7 +95,11 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           : "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID:?}"
-          vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+          deployment=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "Production deployment $deployment"
+          vercel alias set "$deployment" endlessbrot.vercel.app --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+      - name: Verify public preview before switching Yandex
+        run: node tools/check-live-preview.mjs vercel
 
   yandex:
     needs: vercel
@@ -119,3 +123,5 @@ jobs:
         env:
           YC_SERVICE_ACCOUNT_ID: ${{ vars.YC_SERVICE_ACCOUNT_ID }}
         run: node tools/deploy-preview.mjs
+      - name: Compare both published cards and image bytes
+        run: node tools/check-live-preview.mjs both
