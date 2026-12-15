@@ -1,6 +1,6 @@
 "use strict";
-const links=require("./links");
-module.exports=function page(id,url,image,viewer=links.site,{width,height}=links){
+const {site,width,height}=require("./links");
+module.exports=function page(id,url,image,viewer=site){
   const target=viewer+"?p="+id;
   return `<!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#"><head>
@@ -29,4 +29,10 @@ module.exports=function page(id,url,image,viewer=links.site,{width,height}=links
 <a style="color:inherit" href="${target}">Open in Endlessbrot</a>
 <script>location.replace("${target}")</script>
 </body></html>`;
+};
+
+// Both public entry points must describe the same frame, regardless of Host.
+module.exports.shared=function shared(id){
+  const domain="https://endlessbrot.watooh.ru";
+  return module.exports(id,domain+"/"+id,"https://endlessbrot.vercel.app/i/"+id+".jpg",domain+"/index.html");
 };

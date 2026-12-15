@@ -3,6 +3,7 @@
   "rewrites": [
     { "source": "/", "destination": "/api/share" },
     { "source": "/s/:id", "destination": "/api/share?id=:id" },
-    { "source": "/i/:id.jpg", "destination": "/api/image?id=:id" }
+    { "source": "/i/:id.jpg", "destination": "/api/image?id=:id" },
+    { "source": "/:id([2345][A-Za-z0-9_-]+)", "destination": "/api/share?id=:id" }
   ]
 }

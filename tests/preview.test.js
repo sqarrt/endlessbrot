@@ -15,14 +15,14 @@ async function request(handler,id) {
   return result;
 }
 
-test("Preview links point to the original viewer and identify each image",async()=>{
+test("Preview links point to the shared viewer and identify each image",async()=>{
   for(const id of ["2ajHFQ1o7BMQJCfHo","2mAy78NQgJsQJUGnbO_Ik"]) {
     const {body}=await request(share,id);
-    assert.ok(body.includes('location.replace("https://sqarrt.github.io/endlessbrot/?p='+id+'")'));
+    assert.ok(body.includes('location.replace("https://endlessbrot.watooh.ru/index.html?p='+id+'")'));
     assert.ok(body.includes('property="og:image:width" content="600"'));
     assert.ok(body.includes('property="og:image:height" content="315"'));
     assert.ok(body.includes('/i/'+id+'.jpg"'));
-    assert.ok(body.includes('/s/'+id+'"'));
+    assert.ok(body.includes('https://endlessbrot.watooh.ru/'+id+'"'));
   }
   assert.equal((await request(share,'2bad"/input')).statusCode,302);
   assert.equal((await request(image,"2ajHFQ1o7BMQJCfHp")).statusCode,400);
@@ -84,8 +84,9 @@ test("Custom links keep the viewer on watooh and load social images from Vercel"
   assert.ok(page.body.includes('property="og:title" content="Endlessbrot by watooh"'));
   assert.ok(page.body.includes('property="og:url" content="https://endlessbrot.watooh.ru/'+frame+'"'));
   const url="https://endlessbrot.vercel.app/i/"+frame+".jpg";
-  assert.ok(page.body.includes('property="og:image:width" content="1200"'));
-  assert.ok(page.body.includes('property="og:image:height" content="630"'));
+  assert.equal(page.body,(await request(share,frame)).body);
+  assert.ok(page.body.includes('property="og:image:width" content="600"'));
+  assert.ok(page.body.includes('property="og:image:height" content="315"'));
   assert.ok(page.body.includes('rel="image_src" href="'+url+'"'));
   for (const tag of ["og:image","og:image:secure_url","twitter:image"])
     assert.ok(page.body.includes(tag+'" content="'+url+'"'));
@@ -97,6 +98,7 @@ test("Custom links keep the viewer on watooh and load social images from Vercel"
   assert.equal(query.body,page.body);
   assert.equal((await handler({...root,httpMethod:"HEAD"},{})).statusCode,200);
   const image=await handler({pathParameters:{image:frame+".jpg"}},{});
+  assert.deepEqual(Buffer.from(image.body,"base64"),(await request(require("../api/image"),frame)).body);
   assert.equal((await handler({pathParameters:{image:frame},httpMethod:"HEAD"},{})).statusCode,200);
   assert.equal((await handler({pathParameters:{image:frame+".jpg.jpg"}},{})).statusCode,400);
   assert.equal(image.headers["Content-Type"],"image/jpeg");
