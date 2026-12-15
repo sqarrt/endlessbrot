@@ -532,7 +532,7 @@ async function share() {
   let id;
   try { id=Position.share(zoom,motion.fraction,motion.rate,theme); }
   catch { notice("shareError"); return; }
-  const url="https://endlessbrot.vercel.app/s/"+id.slice(1);
+  const url=sharePrefix+id.slice(1);
   try {
     await navigator.clipboard.writeText(url);
   } catch {

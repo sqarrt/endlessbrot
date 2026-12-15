@@ -5,6 +5,9 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "jpeg-js": "0.4.4"
+  },
+  "devDependencies": {
     "sharp": "^0.35.6"
   }
 }

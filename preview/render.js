@@ -1,6 +1,6 @@
 "use strict";
 const Pilot=require("../src/pilot");
-const sharp=require("sharp");
+const {encode}=require("jpeg-js");
 const width=1200,height=630;
 const ink=[.009,.014,.030];
 function smooth(a,b,t) {
@@ -31,7 +31,7 @@ const palettes=[
 // CPU equivalent of the WebGL perturbation shader. The decoded orbit stays
 // in its local chart even at depths that cannot be represented as a float.
 async function render({zoom:z,theme,fraction}) {
-  const rgb=new Uint8ClampedArray(width*height*3);
+  const rgba=new Uint8ClampedArray(width*height*4);
   const colors=palettes[theme], pixel=2*Math.max(1.30/height,1.62/width);
   const scale=2**-fraction,[ox,oy]=z.offset(fraction);
   const {ax,ay,bx,by,tx,ty,dc,stream}=z;
@@ -97,10 +97,10 @@ async function render({zoom:z,theme,fraction}) {
       sum.fill(0);
       sample(u-step*.25,v-step*.125,sum);
       sample(u+step*.25,v+step*.125,sum);
-      for(let k=0;k<3;k++) rgb[p++]=255*(ink[k]+sum[k]*.5);
+      for(let k=0;k<3;k++) rgba[p++]=255*(ink[k]+sum[k]*.5);
+      rgba[p++]=255;
     }
   }
-  return sharp(Buffer.from(rgb.buffer),{raw:{width,height,channels:3}})
-    .jpeg({quality:91,chromaSubsampling:"4:4:4"}).toBuffer();
+  return encode({data:rgba,width,height},91).data;
 }
 module.exports=render;

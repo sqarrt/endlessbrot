@@ -1,0 +1,30 @@
+"use strict";
+// Yandex Cloud Functions HTTP entry point. The invocation context supplies
+// the public function ID, independent of request headers and query parameters.
+const {site,frameId,headers}=require("./preview/links");
+const page=require("./preview/page");
+
+exports.handler=async (event,context)=>{
+  const method=event.httpMethod || "GET";
+  if (!["GET","HEAD"].includes(method))
+    return {statusCode:405,headers:{Allow:"GET, HEAD"},body:""};
+  const params=event.queryStringParameters || {};
+  const image=params.i!==undefined;
+  const id=frameId({query:{id:image ? params.i : params.p}});
+  const bad={statusCode:400,body:"Invalid frame"};
+  if (!id) return image ? bad : {statusCode:302,headers:{Location:site},body:""};
+  const type=image ? "image/jpeg" : "text/html; charset=utf-8";
+  const result={statusCode:200,headers:{...headers,"Content-Type":type},body:""};
+  if (method==="HEAD") return result;
+  if (!image) {
+    const base="https://functions.yandexcloud.net/"+context.functionName;
+    result.body=page(id,base+"?p="+id,base+"?i="+id);
+    return result;
+  }
+  const Position=require("./src/position");
+  let frame;
+  try { frame=Position.decode("#"+id); }
+  catch { return bad; }
+  const jpeg=await require("./preview/render")(frame);
+  return {...result,body:jpeg.toString("base64"),isBase64Encoded:true};
+};

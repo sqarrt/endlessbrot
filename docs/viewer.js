@@ -3677,6 +3677,11 @@ guide.addEventListener("click",event=>{
 });
 
 ;
+// Switch only after the new preview service has passed its public checks.
+const sharePrefix="https://functions.yandexcloud.net/d4e00rsc21jvjpd4avcf?p=";
+if(typeof module!=="undefined") module.exports=sharePrefix;
+
+;
 "use strict";
 const element = id => document.getElementById(id);
 const canvas = document.querySelector("canvas");
@@ -4211,7 +4216,7 @@ async function share() {
   let id;
   try { id=Position.share(zoom,motion.fraction,motion.rate,theme); }
   catch { notice("shareError"); return; }
-  const url="https://endlessbrot.vercel.app/s/"+id.slice(1);
+  const url=sharePrefix+id.slice(1);
   try {
     await navigator.clipboard.writeText(url);
   } catch {

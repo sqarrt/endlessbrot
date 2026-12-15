@@ -53,11 +53,16 @@ async function run() {
     headless:true,args:["--enable-gpu"]});
   try {
     const ctx=await browser.newContext({viewport:{width:896,height:504}});
-    const prefix="https://endlessbrot.vercel.app/s/";
+    const prefix=require("../src/share-url");
     if (server) {
       // Exercise the actual share HTML locally, targeting the test viewer.
-      await ctx.route(prefix+"*",route=>{
+      await ctx.route(u=>u.href.startsWith(prefix),async route=>{
         const id=route.request().url().slice(prefix.length);
+        if (prefix.startsWith("https://functions.yandexcloud.net/")) {
+          const functionName=new URL(prefix).pathname.slice(1);
+          const {headers,body}=await require("../index").handler({queryStringParameters:{p:id}},{functionName});
+          return route.fulfill({headers,body:body.replaceAll("https://sqarrt.github.io/endlessbrot/",url)});
+        }
         require("../api/share")({query:{id}},{
           setHeader(){},
           end:body=>route.fulfill({contentType:"text/html",body:body.replaceAll("https://sqarrt.github.io/endlessbrot/",url)})

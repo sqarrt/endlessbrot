@@ -50,3 +50,26 @@ test("New share codes render previews without route history",async()=>{
     zoom.tour=null;
   }
 });
+
+test("Yandex HTTPS entry point shares the paused frame and serves binary JPEG",async()=>{
+  const {handler}=require("../index");
+  const context={functionName:"d4etestfunction"};
+  const id="5wV8HWz5SgNZhFzilwXolVguiyKbDKnn8hA1K-0v";
+  const invoke=(queryStringParameters,httpMethod="GET")=>handler({
+    queryStringParameters,httpMethod,headers:{host:"untrusted.example"}
+  },context);
+  const page=await invoke({p:id});
+  assert.equal(page.statusCode,200);
+  assert.equal(page.headers["Content-Type"],"text/html; charset=utf-8");
+  assert.ok(page.body.includes('location.replace("https://sqarrt.github.io/endlessbrot/?p='+id+'")'));
+  assert.ok(page.body.includes('https://functions.yandexcloud.net/d4etestfunction?i='+id));
+  assert.ok(!page.body.includes("vercel") && !page.body.includes("untrusted"));
+  const image=await invoke({i:id});
+  assert.ok(image.isBase64Encoded);
+  const meta=await sharp(Buffer.from(image.body,"base64")).metadata();
+  assert.deepEqual([meta.format,meta.width,meta.height],["jpeg",1200,630]);
+  assert.equal((await invoke({i:id},"HEAD")).body,"");
+  assert.equal((await invoke({p:id},"POST")).statusCode,405);
+  assert.equal((await invoke({i:"invalid"})).statusCode,400);
+  assert.equal((await invoke({p:'"><script>'})).statusCode,302);
+});
