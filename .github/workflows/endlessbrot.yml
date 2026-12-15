@@ -95,9 +95,16 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           : "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID:?}"
-          deployment=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN")
-          echo "Production deployment $deployment"
-          vercel alias set "$deployment" endlessbrot.vercel.app --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
+          # A deployment alias alone can require login. Attach the public name
+          # to Production without changing the project's preview protection.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains/endlessbrot.vercel.app?teamId=$VERCEL_ORG_ID")
+          case "$status" in
+            200) echo "Production domain already attached" ;;
+            404) vercel domains add endlessbrot.vercel.app endlessbrot --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" ;;
+            *) echo "::error::Vercel domain lookup returned $status"; exit 1 ;;
+          esac
+          vercel deploy --prod --yes --token "$VERCEL_TOKEN"
       - name: Verify public preview before switching Yandex
         run: node tools/check-live-preview.mjs vercel
 

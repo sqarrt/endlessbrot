@@ -7,7 +7,7 @@ const vercel="https://endlessbrot.vercel.app";
 const yandex="https://endlessbrot.watooh.ru";
 const revision=process.env.GITHUB_SHA || Date.now();
 async function get(url,type) {
-  const response=await fetch(url+"?check="+revision,{redirect:"error",signal:AbortSignal.timeout(15000)});
+  const response=await fetch(url+"?check="+revision,{redirect:"manual",signal:AbortSignal.timeout(15000)});
   assert.equal(response.status,200,url+" returned "+response.status);
   assert.equal(response.headers.get("content-type")?.split(";")[0],type,url);
   return Buffer.from(await response.arrayBuffer());
