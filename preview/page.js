@@ -1,6 +1,6 @@
 "use strict";
-const {site,width,height}=require("./links");
-module.exports=function page(id,url,image,viewer=site){
+const links=require("./links");
+module.exports=function page(id,url,image,viewer=links.site,{width,height}=links){
   const target=viewer+"?p="+id;
   return `<!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#"><head>

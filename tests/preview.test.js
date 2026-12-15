@@ -76,14 +76,17 @@ test("Yandex HTTPS entry point shares the paused frame and serves binary JPEG",a
   assert.equal((await invoke({p:'"><script>'})).statusCode,302);
 });
 
-test("Custom domain paths control both the share URL and the image",async()=>{
+test("Custom links keep the viewer on watooh and load social images from Vercel",async()=>{
   const {handler}=require("../index");
   const frame="5AOYABIQf_tpRWslDxn_7aURayUPGIAAEAACAQAD";
   const page=await handler({pathParameters:{frame},queryStringParameters:{i:"ignore"}},{});
   assert.equal(page.statusCode,200);
   assert.ok(page.body.includes('property="og:title" content="Endlessbrot by watooh"'));
   assert.ok(page.body.includes('property="og:url" content="https://endlessbrot.watooh.ru/'+frame+'"'));
-  const url="https://endlessbrot.watooh.ru/i/"+frame+".jpg";
+  const url="https://endlessbrot.vercel.app/i/"+frame+".jpg";
+  assert.ok(page.body.includes('property="og:image:width" content="1200"'));
+  assert.ok(page.body.includes('property="og:image:height" content="630"'));
+  assert.ok(page.body.includes('rel="image_src" href="'+url+'"'));
   for (const tag of ["og:image","og:image:secure_url","twitter:image"])
     assert.ok(page.body.includes(tag+'" content="'+url+'"'));
   assert.ok(page.body.indexOf("</head>")<page.body.indexOf("<script>"));

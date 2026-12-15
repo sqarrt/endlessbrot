@@ -4,6 +4,9 @@
 const {site,frameId,headers}=require("./preview/links");
 const page=require("./preview/page");
 const domain="https://endlessbrot.watooh.ru";
+const previewOrigin="https://endlessbrot.vercel.app";
+// The independently deployed Vercel renderer still serves full-size cards.
+const previewSize={width:1200,height:630};
 let home,refreshAt=0;
 
 // Keep the homepage on GitHub Pages. A gateway route matches the path
@@ -48,7 +51,7 @@ exports.handler=async (event,context)=>{
   if (!image) {
     const base="https://functions.yandexcloud.net/"+context.functionName;
     result.body=custom
-      ? page(id,domain+"/"+id,domain+"/i/"+id+".jpg",domain+"/index.html")
+      ? page(id,domain+"/"+id,previewOrigin+"/i/"+id+".jpg",domain+"/index.html",previewSize)
       : page(id,base+"?p="+id,base+"?i="+id);
     return result;
   }
