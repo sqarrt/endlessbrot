@@ -7,7 +7,7 @@ function frameId(req) {
 }
 const headers={
   "Cache-Control":"public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400",
-  "X-Robots-Tag":"noindex"
+  "X-Robots-Tag":"googlebot: noindex, bingbot: noindex, yandex: noindex"
 };
 function cache(res) {
   for (const [key,value] of Object.entries(headers)) res.setHeader(key,value);

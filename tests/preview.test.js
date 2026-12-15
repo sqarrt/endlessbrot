@@ -83,9 +83,15 @@ test("Custom domain paths control both the share URL and the image",async()=>{
   assert.equal(page.statusCode,200);
   assert.ok(page.body.includes('property="og:title" content="Endlessbrot by watooh"'));
   assert.ok(page.body.includes('property="og:url" content="https://endlessbrot.watooh.ru/'+frame+'"'));
-  assert.ok(page.body.includes('property="og:image" content="https://endlessbrot.watooh.ru/i/'+frame+'"'));
+  const url="https://endlessbrot.watooh.ru/i/"+frame+".jpg";
+  for (const tag of ["og:image","og:image:secure_url","twitter:image"])
+    assert.ok(page.body.includes(tag+'" content="'+url+'"'));
+  assert.ok(page.body.indexOf("</head>")<page.body.indexOf("<script>"));
+  assert.doesNotMatch(page.headers["X-Robots-Tag"] || "",/^noindex/);
   assert.ok(page.body.includes('location.replace("https://endlessbrot.watooh.ru/?p='+frame+'")'));
-  const image=await handler({pathParameters:{image:frame}},{});
+  const image=await handler({pathParameters:{image:frame+".jpg"}},{});
+  assert.equal((await handler({pathParameters:{image:frame},httpMethod:"HEAD"},{})).statusCode,200);
+  assert.equal((await handler({pathParameters:{image:frame+".jpg.jpg"}},{})).statusCode,400);
   assert.equal(image.headers["Content-Type"],"image/jpeg");
   assert.equal(image.isBase64Encoded,true);
   assert.equal((await handler({pathParameters:{frame:"bad"}},{})).statusCode,302);

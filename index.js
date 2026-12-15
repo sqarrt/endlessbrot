@@ -14,7 +14,8 @@ exports.handler=async (event,context)=>{
   const custom=path.frame!==undefined || path.image!==undefined;
   const image=custom ? path.image!==undefined : params.i!==undefined;
   const value=custom ? (image ? path.image : path.frame) : (image ? params.i : params.p);
-  const id=frameId({query:{id:value}});
+  const raw=custom && image && typeof value==="string" ? value.replace(/\.jpg$/,"") : value;
+  const id=frameId({query:{id:raw}});
   const bad={statusCode:400,body:"Invalid frame"};
   if (!id) return image ? bad : {statusCode:302,headers:{Location:site},body:""};
   const type=image ? "image/jpeg" : "text/html; charset=utf-8";
@@ -23,7 +24,7 @@ exports.handler=async (event,context)=>{
   if (!image) {
     const base="https://functions.yandexcloud.net/"+context.functionName;
     result.body=custom
-      ? page(id,domain+"/"+id,domain+"/i/"+id,domain+"/")
+      ? page(id,domain+"/"+id,domain+"/i/"+id+".jpg",domain+"/")
       : page(id,base+"?p="+id,base+"?i="+id);
     return result;
   }
