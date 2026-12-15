@@ -1,7 +1,7 @@
 "use strict";
 const {site}=require("./links");
-module.exports=function page(id,url,image){
-  const target=site+"?p="+id;
+module.exports=function page(id,url,image,viewer=site){
+  const target=viewer+"?p="+id;
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">

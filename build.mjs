@@ -7,7 +7,7 @@ const template=read("index.html");
 const script=/<script src="([\w.-]+)"><\/script>/g;
 const css='<link rel="stylesheet" href="style.css">';
 const site=new URL("./docs/", import.meta.url);
-const base="https://sqarrt.github.io/endlessbrot/";
+const base="https://endlessbrot.watooh.ru/";
 const path=code=>code==="en" ? "" : code+"/";
 const url=code=>base+path(code);
 const write=(file,data)=>writeFileSync(new URL(file,site),data);

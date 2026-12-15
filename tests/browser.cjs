@@ -58,10 +58,11 @@ async function run() {
       // Exercise the actual share HTML locally, targeting the test viewer.
       await ctx.route(u=>u.href.startsWith(prefix),async route=>{
         const id=route.request().url().slice(prefix.length);
-        if (prefix.startsWith("https://functions.yandexcloud.net/")) {
+        if (prefix.startsWith("https://functions.yandexcloud.net/") || prefix==="https://endlessbrot.watooh.ru/") {
           const functionName=new URL(prefix).pathname.slice(1);
-          const {headers,body}=await require("../index").handler({queryStringParameters:{p:id}},{functionName});
-          return route.fulfill({headers,body:body.replaceAll("https://sqarrt.github.io/endlessbrot/",url)});
+          const event=functionName ? {queryStringParameters:{p:id}} : {pathParameters:{frame:id}};
+          const {headers,body}=await require("../index").handler(event,{functionName});
+          return route.fulfill({headers,body:body.replaceAll("https://sqarrt.github.io/endlessbrot/",url).replaceAll("https://endlessbrot.watooh.ru/",url)});
         }
         require("../api/share")({query:{id}},{
           setHeader(){},

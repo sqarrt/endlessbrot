@@ -754,7 +754,7 @@ document.onvisibilitychange = syncAnimation;
 document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
-  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.vercel\.app\/s\/)((?:[2345]|v1\.)[A-Za-z0-9_-]+)/);
+  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.(?:vercel\.app\/s|watooh\.ru)\/)((?:[2345]|v1\.)[A-Za-z0-9_-]+)/);
   if (match && renderer) sharedView("#"+match[1]);
 };
 function reopenPosition() {

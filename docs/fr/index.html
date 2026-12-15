@@ -8,18 +8,18 @@
 <title>Ensemble de Mandelbrot – Zoom fractal interactif en ligne | Endlessbrot</title>
 <meta name="description" content="Explorez l’ensemble de Mandelbrot dans votre navigateur. Pilotez le zoom, écoutez les motifs et partagez un lien vers une vue précise.">
 <meta name="robots" content="max-image-preview:large">
-<link rel="canonical" href="https://sqarrt.github.io/endlessbrot/fr/">
-<link rel="alternate" hreflang="en" href="https://sqarrt.github.io/endlessbrot/">
-<link rel="alternate" hreflang="ru" href="https://sqarrt.github.io/endlessbrot/ru/">
-<link rel="alternate" hreflang="es" href="https://sqarrt.github.io/endlessbrot/es/">
-<link rel="alternate" hreflang="fr" href="https://sqarrt.github.io/endlessbrot/fr/">
-<link rel="alternate" hreflang="de" href="https://sqarrt.github.io/endlessbrot/de/">
-<link rel="alternate" hreflang="pt" href="https://sqarrt.github.io/endlessbrot/pt/">
-<link rel="alternate" hreflang="zh" href="https://sqarrt.github.io/endlessbrot/zh/">
-<link rel="alternate" hreflang="ja" href="https://sqarrt.github.io/endlessbrot/ja/">
-<link rel="alternate" hreflang="hi" href="https://sqarrt.github.io/endlessbrot/hi/">
-<link rel="alternate" hreflang="ar" href="https://sqarrt.github.io/endlessbrot/ar/">
-<link rel="alternate" hreflang="x-default" href="https://sqarrt.github.io/endlessbrot/">
+<link rel="canonical" href="https://endlessbrot.watooh.ru/fr/">
+<link rel="alternate" hreflang="en" href="https://endlessbrot.watooh.ru/">
+<link rel="alternate" hreflang="ru" href="https://endlessbrot.watooh.ru/ru/">
+<link rel="alternate" hreflang="es" href="https://endlessbrot.watooh.ru/es/">
+<link rel="alternate" hreflang="fr" href="https://endlessbrot.watooh.ru/fr/">
+<link rel="alternate" hreflang="de" href="https://endlessbrot.watooh.ru/de/">
+<link rel="alternate" hreflang="pt" href="https://endlessbrot.watooh.ru/pt/">
+<link rel="alternate" hreflang="zh" href="https://endlessbrot.watooh.ru/zh/">
+<link rel="alternate" hreflang="ja" href="https://endlessbrot.watooh.ru/ja/">
+<link rel="alternate" hreflang="hi" href="https://endlessbrot.watooh.ru/hi/">
+<link rel="alternate" hreflang="ar" href="https://endlessbrot.watooh.ru/ar/">
+<link rel="alternate" hreflang="x-default" href="https://endlessbrot.watooh.ru/">
 <link rel="icon" type="image/png" sizes="32x32" href="../icon-32.png">
 <link rel="icon" type="image/svg+xml" sizes="any" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../icon-180.png">
@@ -28,13 +28,13 @@
 <meta property="og:site_name" content="Endlessbrot">
 <meta property="og:title" content="Ensemble de Mandelbrot – Zoom fractal interactif en ligne | Endlessbrot">
 <meta property="og:description" content="Explorez l’ensemble de Mandelbrot dans votre navigateur. Pilotez le zoom, écoutez les motifs et partagez un lien vers une vue précise.">
-<meta property="og:url" content="https://sqarrt.github.io/endlessbrot/fr/">
-<meta property="og:image" content="https://sqarrt.github.io/endlessbrot/spiral.jpg">
+<meta property="og:url" content="https://endlessbrot.watooh.ru/fr/">
+<meta property="og:image" content="https://endlessbrot.watooh.ru/spiral.jpg">
 <meta property="og:image:alt" content="Spirale">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Endlessbrot","url":"https://sqarrt.github.io/endlessbrot/fr/","description":"Explorez l’ensemble de Mandelbrot dans votre navigateur. Pilotez le zoom, écoutez les motifs et partagez un lien vers une vue précise.","inLanguage":"fr","applicationCategory":"EducationalApplication","operatingSystem":"Any","browserRequirements":"WebGL 2, JavaScript","isAccessibleForFree":true,"author":{"@type":"Person","name":"sqarrt"},"image":"https://sqarrt.github.io/endlessbrot/spiral.jpg","screenshot":"https://sqarrt.github.io/endlessbrot/spiral.jpg"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Endlessbrot","url":"https://endlessbrot.watooh.ru/fr/","description":"Explorez l’ensemble de Mandelbrot dans votre navigateur. Pilotez le zoom, écoutez les motifs et partagez un lien vers une vue précise.","inLanguage":"fr","applicationCategory":"EducationalApplication","operatingSystem":"Any","browserRequirements":"WebGL 2, JavaScript","isAccessibleForFree":true,"author":{"@type":"Person","name":"sqarrt"},"image":"https://endlessbrot.watooh.ru/spiral.jpg","screenshot":"https://endlessbrot.watooh.ru/spiral.jpg"}</script>
 <style>
 * { box-sizing: border-box }
 body {
@@ -608,6 +608,6 @@ body.fallback { overflow: auto }
     <div class="formula" dir="ltr">z₀ = 0 &nbsp; · &nbsp; zₙ₊₁ = zₙ² + c</div>
     <p>Avec c = −1, l’orbite alterne entre 0 et −1. Avec c = 1, on obtient 0, 1, 2, 5, 26… Dès que la distance à l’origine dépasse 2, l’orbite s’échappe vers l’infini.</p><h2>D’où viennent les couleurs et la musique ?</h2><p>Deux points voisins peuvent mettre des temps très différents à s’échapper. Ces écarts dessinent les bandes colorées. Montez le volume pour entendre les accords issus de ces mêmes durées. La palette change les couleurs sans modifier l’harmonie.</p>
     <h2>Jusqu’où peut-on zoomer ?</h2><p>Après 1 000 doublements, le champ visible est environ 10³⁰¹ fois plus étroit. Endlessbrot calcule de petits écarts par rapport à une orbite de référence renouvelée au fil du trajet le long du contour. Le zoom dépasse ainsi la précision habituelle des nombres à virgule flottante.</p><footer><a lang="en" dir="auto" href="../">English</a> <a lang="ru" dir="auto" href="../ru/">Русский</a> <a lang="es" dir="auto" href="../es/">Español</a> <a lang="fr" dir="auto" href="../fr/">Français</a> <a lang="de" dir="auto" href="../de/">Deutsch</a> <a lang="pt" dir="auto" href="../pt/">Português</a> <a lang="zh" dir="auto" href="../zh/">简体中文</a> <a lang="ja" dir="auto" href="../ja/">日本語</a> <a lang="hi" dir="auto" href="../hi/">हिन्दी</a> <a lang="ar" dir="auto" href="../ar/">العربية</a></footer></dialog>
-<script src="../viewer.js?v=e6f9d4cf40c7"></script>
+<script src="../viewer.js?v=57114b802015"></script>
 </body>
 </html>

@@ -73,3 +73,17 @@ test("Yandex HTTPS entry point shares the paused frame and serves binary JPEG",a
   assert.equal((await invoke({i:"invalid"})).statusCode,400);
   assert.equal((await invoke({p:'"><script>'})).statusCode,302);
 });
+
+test("Custom domain paths control both the share URL and the image",async()=>{
+  const {handler}=require("../index");
+  const frame="5AOYABIQf_tpRWslDxn_7aURayUPGIAAEAACAQAD";
+  const page=await handler({pathParameters:{frame},queryStringParameters:{i:"ignore"}},{});
+  assert.equal(page.statusCode,200);
+  assert.ok(page.body.includes('property="og:url" content="https://endlessbrot.watooh.ru/'+frame+'"'));
+  assert.ok(page.body.includes('property="og:image" content="https://endlessbrot.watooh.ru/i/'+frame+'"'));
+  assert.ok(page.body.includes('location.replace("https://endlessbrot.watooh.ru/?p='+frame+'")'));
+  const image=await handler({pathParameters:{image:frame}},{});
+  assert.equal(image.headers["Content-Type"],"image/jpeg");
+  assert.equal(image.isBase64Encoded,true);
+  assert.equal((await handler({pathParameters:{frame:"bad"}},{})).statusCode,302);
+});

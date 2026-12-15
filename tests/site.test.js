@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {readFileSync}=require("node:fs");
 const {join}=require("node:path");
 const read=file=>readFileSync(join(__dirname,"../docs",file),"utf8");
-const root="https://sqarrt.github.io/endlessbrot/";
+const root="https://endlessbrot.watooh.ru/";
 
 test("Every language has a crawlable page, reciprocal alternates and a canonical URL",()=>{
   const sitemap=read("sitemap.xml");

@@ -3678,7 +3678,7 @@ guide.addEventListener("click",event=>{
 
 ;
 // Switch only after the new preview service has passed its public checks.
-const sharePrefix="https://functions.yandexcloud.net/d4e00rsc21jvjpd4avcf?p=";
+const sharePrefix="https://endlessbrot.watooh.ru/";
 if(typeof module!=="undefined") module.exports=sharePrefix;
 
 ;
@@ -4438,7 +4438,7 @@ document.onvisibilitychange = syncAnimation;
 document.onpointermove = document.onpointerdown = show;
 document.onpaste = event => {
   const text=event.clipboardData?.getData("text/plain").trim() || "";
-  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.vercel\.app\/s\/)((?:[2345]|v1\.)[A-Za-z0-9_-]+)/);
+  const match=text.match(/(?:#|[?&]p=|https:\/\/endlessbrot\.(?:vercel\.app\/s|watooh\.ru)\/)((?:[2345]|v1\.)[A-Za-z0-9_-]+)/);
   if (match && renderer) sharedView("#"+match[1]);
 };
 function reopenPosition() {

@@ -1,0 +1,244 @@
+openapi: 3.0.0
+info:
+  title: Endlessbrot
+  version: 1.0.0
+paths:
+  /:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/
+  /robots.txt:
+    get:
+      x-yc-apigateway-integration:
+        type: dummy
+        http_code: 200
+        content:
+          text/plain: |
+            User-agent: *
+            Allow: /
+            Sitemap: https://endlessbrot.watooh.ru/sitemap.xml
+    head:
+      x-yc-apigateway-integration:
+        type: dummy
+        http_code: 200
+        content:
+          text/plain: |
+            User-agent: *
+            Allow: /
+            Sitemap: https://endlessbrot.watooh.ru/sitemap.xml
+  /viewer.js:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/viewer.js
+        query:
+          '*': '*'
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/viewer.js
+        query:
+          '*': '*'
+  /favicon.svg:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/favicon.svg
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/favicon.svg
+  /icon-32.png:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/icon-32.png
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/icon-32.png
+  /icon-180.png:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/icon-180.png
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/icon-180.png
+  /spiral.jpg:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/spiral.jpg
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/spiral.jpg
+  /branches.jpg:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/branches.jpg
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/branches.jpg
+  /boundary.jpg:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/boundary.jpg
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/boundary.jpg
+  /sitemap.xml:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/sitemap.xml
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/sitemap.xml
+  /index.html:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/index.html
+  /places/{file}:
+    get:
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/places/{file}
+    head:
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/places/{file}
+  /ar:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/ar/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/ar/index.html
+  /de:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/de/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/de/index.html
+  /es:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/es/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/es/index.html
+  /fr:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/fr/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/fr/index.html
+  /hi:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/hi/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/hi/index.html
+  /ja:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/ja/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/ja/index.html
+  /pt:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/pt/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/pt/index.html
+  /ru:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/ru/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/ru/index.html
+  /zh:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/zh/index.html
+    head:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://sqarrt.github.io/endlessbrot/zh/index.html
+  /{frame}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: frame
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4e00rsc21jvjpd4avcf
+        payload_format_version: '1.0'
+  /i/{image}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: image
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4e00rsc21jvjpd4avcf
+        payload_format_version: '1.0'
