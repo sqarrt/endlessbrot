@@ -19,6 +19,8 @@ test("Preview links point to the original viewer and identify each image",async(
   for(const id of ["2ajHFQ1o7BMQJCfHo","2mAy78NQgJsQJUGnbO_Ik"]) {
     const {body}=await request(share,id);
     assert.ok(body.includes('location.replace("https://sqarrt.github.io/endlessbrot/?p='+id+'")'));
+    assert.ok(body.includes('property="og:image:width" content="600"'));
+    assert.ok(body.includes('property="og:image:height" content="315"'));
     assert.ok(body.includes('/i/'+id+'.jpg"'));
     assert.ok(body.includes('/s/'+id+'"'));
   }
@@ -31,8 +33,8 @@ test("CPU preview matches the WebGL reference, including palette and orientation
   assert.equal(result.headers["Content-Type"],"image/jpeg");
   assert.ok(result.headers["Cache-Control"].includes("s-maxage"));
   const {data,info}=await sharp(result.body).raw().toBuffer({resolveWithObject:true});
-  assert.deepEqual([info.width,info.height],[1200,630]);
-  const expected=await sharp("docs/spiral.jpg").raw().toBuffer();
+  assert.deepEqual([info.width,info.height],[600,315]);
+  const expected=await sharp("docs/spiral.jpg").resize(600,315).raw().toBuffer();
   const diff=data.reduce((sum,v,i)=>sum+Math.abs(v-expected[i]),0)/data.length;
   assert.ok(diff<9,"mean absolute channel difference "+diff);
 });
@@ -67,7 +69,7 @@ test("Yandex HTTPS entry point shares the paused frame and serves binary JPEG",a
   const image=await invoke({i:id});
   assert.ok(image.isBase64Encoded);
   const meta=await sharp(Buffer.from(image.body,"base64")).metadata();
-  assert.deepEqual([meta.format,meta.width,meta.height],["jpeg",1200,630]);
+  assert.deepEqual([meta.format,meta.width,meta.height],["jpeg",600,315]);
   assert.equal((await invoke({i:id},"HEAD")).body,"");
   assert.equal((await invoke({p:id},"POST")).statusCode,405);
   assert.equal((await invoke({i:"invalid"})).statusCode,400);

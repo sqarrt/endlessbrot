@@ -1,4 +1,5 @@
 "use strict";
+const width=600,height=315;
 const site="https://sqarrt.github.io/endlessbrot/";
 function frameId(req) {
   const id=req.query.id;
@@ -11,4 +12,4 @@ const headers={
 function cache(res) {
   for (const [key,value] of Object.entries(headers)) res.setHeader(key,value);
 }
-module.exports={site,frameId,cache,headers};
+module.exports={width,height,site,frameId,cache,headers};

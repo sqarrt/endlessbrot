@@ -1,5 +1,5 @@
 "use strict";
-const {site}=require("./links");
+const {site,width,height}=require("./links");
 module.exports=function page(id,url,image,viewer=site){
   const target=viewer+"?p="+id;
   return `<!doctype html>
@@ -14,8 +14,8 @@ module.exports=function page(id,url,image,viewer=site){
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="${image}">
 <meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image:width" content="${width}">
+<meta property="og:image:height" content="${height}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${image}">
 <meta name="theme-color" content="#100c24">

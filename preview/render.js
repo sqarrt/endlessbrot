@@ -1,7 +1,7 @@
 "use strict";
 const Pilot=require("../src/pilot");
 const {encode}=require("jpeg-js");
-const width=1200,height=630;
+const {width,height}=require("./links");
 const ink=[.009,.014,.030];
 function smooth(a,b,t) {
   const f=Math.min(1,Math.max(0,(t-a)/(b-a)));
@@ -33,6 +33,8 @@ const palettes=[
 async function render({zoom:z,theme,fraction}) {
   const rgba=new Uint8ClampedArray(width*height*4);
   const colors=palettes[theme], pixel=2*Math.max(1.30/height,1.62/width);
+  // Preserve the glow and edge thresholds of the original 1200 px render.
+  const referencePixel=pixel*.5;
   const scale=2**-fraction,[ox,oy]=z.offset(fraction);
   const {ax,ay,bx,by,tx,ty,dc,stream}=z;
   const row=2*(stream.tail+1), orbit=new Float32Array(2*row);
@@ -42,7 +44,8 @@ async function render({zoom:z,theme,fraction}) {
   const mask=Pilot.interiorMask(Pilot.chart(z)), side=Pilot.maskSize;
   const highlight=[1,.96,.91];
 
-  function sample(u,v,out) {
+  function sample(u,v,p) {
+    rgba[p]=255*ink[0]; rgba[p+1]=255*ink[1]; rgba[p+2]=255*ink[2]; rgba[p+3]=255;
     if(mask && Math.abs(u)<2.5 && Math.abs(v)<2.5 &&
       mask[Math.floor((u*.2+.5)*side)+side*Math.floor((v*.2+.5)*side)]) return;
     const r=u*u-v*v,s=2*u*v;
@@ -61,7 +64,7 @@ async function render({zoom:z,theme,fraction}) {
       if(d>256) {
         const log=.5*Math.log(d), mag=Math.max(1e-20,Math.sqrt(a*a+h*h));
         const distance=Math.sqrt(d)*log*weight/(mag*scale);
-        const radius=Math.sqrt(distance),span=distance/pixel;
+        const radius=Math.sqrt(distance),span=distance/referencePixel;
         const light=Math.min(1,Math.max(0,.5+(.4*(y*a-x*h)-.3*(x*a+y*h))/(mag*Math.sqrt(d))));
         const index=Math.round((phase+i+1-Math.log2(log))*128)&4095;
         const second=(index+11*128)&4095;
@@ -71,7 +74,7 @@ async function render({zoom:z,theme,fraction}) {
         const glow=Math.exp(-1.52*radius)*mix;
         for(let k=0;k<3;k++) {
           const col=colors[index*3+k]*(.67+.48*light)+spec*highlight[k]+edge*colors[second*3+k];
-          out[k]+=fade*(rim*colors[3072+k]+glow*(col-ink[k]));
+          rgba[p+k]=255*(ink[k]+fade*(rim*colors[3072+k]+glow*(col-ink[k])));
         }
         return;
       }
@@ -88,19 +91,15 @@ async function render({zoom:z,theme,fraction}) {
     }
   }
 
-  const sum=new Float64Array(3);
-  const step=pixel*scale;
+  // One centre sample per thumbnail pixel, keeping the original view bounds.
   for(let y=0,p=0;y<height;y++) {
     const v=((height/2-y-.5)*pixel+oy)*scale;
     for(let x=0;x<width;x++) {
       const u=((x+.5-width/2)*pixel+ox)*scale;
-      sum.fill(0);
-      sample(u-step*.25,v-step*.125,sum);
-      sample(u+step*.25,v+step*.125,sum);
-      for(let k=0;k<3;k++) rgba[p++]=255*(ink[k]+sum[k]*.5);
-      rgba[p++]=255;
+      sample(u,v,p);
+      p+=4;
     }
   }
-  return encode({data:rgba,width,height},91).data;
+  return encode({data:rgba,width,height},88).data;
 }
 module.exports=render;
