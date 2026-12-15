@@ -4,18 +4,21 @@ import page from "../preview/page.js";
 
 const frame="5QCBXwdRopSgNYMIucQgrrCDV4exRiM6Cd-CLPzK";
 const vercel="https://endlessbrot.vercel.app";
-const yandex="https://endlessbrot.watooh.ru";
+// A GitHub runner outside Russia can reach Vercel on the public GeoDNS name.
+const yandex="https://d5dj3kbqt8hese7q1rd5.laqt4bj7.apigw.yandexcloud.net";
 const revision=process.env.GITHUB_SHA || Date.now();
 async function get(url,type) {
-  const response=await fetch(url+"?check="+revision,{redirect:"manual",signal:AbortSignal.timeout(15000)});
+  const target=new URL(url);
+  target.searchParams.set("check",revision);
+  const response=await fetch(target,{redirect:"manual",signal:AbortSignal.timeout(15000)});
   assert.equal(response.status,200,url+" returned "+response.status);
-  assert.equal(response.headers.get("content-type")?.split(";")[0],type,url);
+  assert.ok(type.test(response.headers.get("content-type")?.split(";")[0] || ""),url);
   return Buffer.from(await response.arrayBuffer());
 }
 async function check(base){
-  const html=(await get(base+"/"+frame,"text/html")).toString();
+  const html=(await get(base+"/"+frame,/^text\/html$/)).toString();
   assert.equal(html,page.shared(frame),base+" has stale or incorrect metadata");
-  const jpeg=await get(base+"/i/"+frame+".jpg","image/jpeg");
+  const jpeg=await get(base+"/i/"+frame+".jpg",/^image\/jpeg$/);
   assert.ok(jpeg.length>1000 && jpeg.readUInt16BE(0)===0xffd8 && jpeg.readUInt16BE(jpeg.length-2)===0xffd9,
     base+" returned an incomplete JPEG");
   console.log(base,jpeg.length,"bytes");
@@ -24,6 +27,11 @@ async function check(base){
 for(let attempt=1;;attempt++){
   try {
     const image=await check(vercel);
+    const viewer=(await get(vercel+"/index.html?p="+frame,/^text\/html$/)).toString();
+    const script=viewer.match(/src="\.\/(viewer\.js\?v=[a-f0-9]+)"/)?.[1];
+    assert.ok(script,"Missing viewer script on Vercel");
+    assert.ok((await get(vercel+"/"+script,/^(application|text)\/javascript$/)).length>10000);
+    assert.ok((await get(vercel+"/",/^text\/html$/)).includes(script));
     if(process.argv[2]==="both"){
       assert.ok(image.equals(await check(yandex)),"JPEG bytes differ across providers");
     }

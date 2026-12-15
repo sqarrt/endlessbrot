@@ -1,9 +1,10 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/", "destination": "/api/share" },
+    { "source": "/", "has": [{ "type": "query", "key": "p", "value": "(?<frame>[2345][A-Za-z0-9_-]+)" }], "destination": "/api/share?id=:frame" },
     { "source": "/s/:id", "destination": "/api/share?id=:id" },
     { "source": "/i/:id.jpg", "destination": "/api/image?id=:id" },
-    { "source": "/:id([2345][A-Za-z0-9_-]+)", "destination": "/api/share?id=:id" }
+    { "source": "/:id([2345][A-Za-z0-9_-]+)", "destination": "/api/share?id=:id" },
+    { "source": "/:id(v1\\.[A-Za-z0-9_-]+)", "destination": "/api/share?id=:id" }
   ]
 }
