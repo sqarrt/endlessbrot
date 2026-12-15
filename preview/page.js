@@ -5,11 +5,11 @@ module.exports=function page(id,url,image,viewer=site){
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<title>Endlessbrot · Mandelbrot zoom</title>
+<title>Endlessbrot by watooh · Mandelbrot zoom</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Endlessbrot">
-<meta property="og:title" content="Endlessbrot by sqarrt">
+<meta property="og:title" content="Endlessbrot by watooh">
 <meta property="og:description" content="Explore this view of the Mandelbrot set and continue the zoom.">
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="${image}">

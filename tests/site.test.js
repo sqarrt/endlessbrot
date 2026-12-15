@@ -25,6 +25,8 @@ test("Every language has a crawlable page, reciprocal alternates and a canonical
     }
     assert.ok(html.includes('hreflang="x-default" href="'+root+'"'));
     const schema=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+    assert.equal(schema.author.name,"watooh");
+    assert.ok(html.includes("Endlessbrot <small>by watooh</small>"));
     assert.equal(schema.url,url);
     assert.equal(schema.inLanguage,code);
     assert.ok(html.includes('name="description" content="'+schema.description+'"'));

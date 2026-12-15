@@ -100,7 +100,7 @@ async function run() {
     await source.waitForFunction(()=>!!zoom.choice);
     assert.equal(await source.locator("#speed").textContent(),"×2 in 4 s");
     assert.equal(await source.evaluate(()=>theme),1);
-    assert.equal(await source.locator(".brand").textContent().then(s=>s.trim()),"Endlessbrot by sqarrt");
+    assert.equal(await source.locator(".brand").textContent().then(s=>s.trim()),"Endlessbrot by watooh");
     const check=await source.evaluate(()=>{
       const expected=Pilot.study({
         q:Pilot.predict(zoom,Number(zoom.nextTurn-zoom.depth)),

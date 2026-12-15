@@ -5,7 +5,7 @@ let resumeFlight=false;
 
 function guideLanguage(code) {
   const [title,,,label]=guides[code];
-  document.title=title+" | Endlessbrot";
+  document.title=title+" | Endlessbrot by watooh";
   book.title=label;
   book.setAttribute("aria-label",label);
   if (guide.lang!==code) {

@@ -79,6 +79,7 @@ test("Custom domain paths control both the share URL and the image",async()=>{
   const frame="5AOYABIQf_tpRWslDxn_7aURayUPGIAAEAACAQAD";
   const page=await handler({pathParameters:{frame},queryStringParameters:{i:"ignore"}},{});
   assert.equal(page.statusCode,200);
+  assert.ok(page.body.includes('property="og:title" content="Endlessbrot by watooh"'));
   assert.ok(page.body.includes('property="og:url" content="https://endlessbrot.watooh.ru/'+frame+'"'));
   assert.ok(page.body.includes('property="og:image" content="https://endlessbrot.watooh.ru/i/'+frame+'"'));
   assert.ok(page.body.includes('location.replace("https://endlessbrot.watooh.ru/?p='+frame+'")'));

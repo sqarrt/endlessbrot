@@ -28,14 +28,14 @@ write("viewer.js",js);
 
 function metadata(code,root) {
   const [name,description,,,,,alt]=guides[code];
-  const title=name+" | Endlessbrot";
+  const title=name+" | Endlessbrot by watooh";
   const image=base+"spiral.jpg";
   const app={
     "@context":"https://schema.org","@type":"WebApplication",
     name:"Endlessbrot",url:url(code),description,inLanguage:code,
     applicationCategory:"EducationalApplication",operatingSystem:"Any",
     browserRequirements:"WebGL 2, JavaScript",isAccessibleForFree:true,
-    author:{"@type":"Person",name:"sqarrt"},image,screenshot:image
+    author:{"@type":"Person",name:"watooh"},image,screenshot:image
   };
   return `<title>${title}</title>
 <meta name="description" content="${description}">
