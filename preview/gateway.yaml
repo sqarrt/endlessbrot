@@ -229,6 +229,19 @@ paths:
         type: cloud_functions
         function_id: d4e00rsc21jvjpd4avcf
         payload_format_version: '1.0'
+  # Existing Vercel links use this path. Both GeoDNS destinations must serve it.
+  /s/{frame}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: frame
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4e00rsc21jvjpd4avcf
+        payload_format_version: '1.0'
   /i/{image}:
     x-yc-apigateway-any-method:
       parameters:
