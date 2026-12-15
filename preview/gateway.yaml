@@ -4,14 +4,13 @@ info:
   version: 1.0.0
 paths:
   /:
-    get:
+    x-yc-apigateway-any-method:
       x-yc-apigateway-integration:
-        type: http
-        url: https://sqarrt.github.io/endlessbrot/
-    head:
-      x-yc-apigateway-integration:
-        type: http
-        url: https://sqarrt.github.io/endlessbrot/
+        type: cloud_functions
+        function_id: d4e00rsc21jvjpd4avcf
+        payload_format_version: '1.0'
+        context:
+          route: home
   /robots.txt:
     get:
       x-yc-apigateway-integration:

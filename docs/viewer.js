@@ -3319,9 +3319,9 @@ const bookmarks=(()=>{
     if (document.body.dataset.root && /^https?:$/.test(location.protocol)) {
       try {
         const frame=Position.share(zoom,motion.fraction,motion.rate,theme);
-        history.replaceState(null,"","?p="+frame.slice(1));
+        frameAddress(frame);
       } catch {
-        history.replaceState({frame:id},"",location.pathname);
+        history.replaceState({frame:id},"",location.origin+"/"===sharePrefix ? "/" : location.pathname);
       }
     }
     if (innerWidth<760) panel.close();
@@ -4175,6 +4175,15 @@ function notice(key) {
 // A query identifies a separate page to the browser cache. Opening a
 // bookmark therefore fetches a compatible viewer even when an older
 // build is open in another tab. Preserve all old fragment links as well.
+function frameAddress(frame) {
+  const id=frame.slice(1);
+  if (location.origin+"/"===sharePrefix && /^5[\w-]{39}$/.test(id)) {
+    history.replaceState({frame},"",sharePrefix+id);
+  } else {
+    history.replaceState(null,"","?p="+id);
+  }
+}
+
 function savedPosition() {
   const url = new URL(location.href);
   if (url.hash) return url.hash;
@@ -4278,6 +4287,8 @@ element("random").onclick = () => withLoader(()=>{
   changeSpeed(1);
   if (savedPosition()) {
     const url=new URL(location.href);
+    if (url.origin+"/"===sharePrefix && (/^\/5[\w-]{39}$/.test(url.pathname) || url.pathname==="/index.html"))
+      url.pathname="/";
     url.searchParams.delete("p");
     url.hash="";
     history.replaceState(null,"",url);
@@ -4456,7 +4467,8 @@ localize(preferred);
 try {
   const saved=savedPosition();
   if (saved) {
-    sharedView(saved);
+    if (sharedView(saved) && location.pathname==="/index.html" && location.origin+"/"===sharePrefix && !location.hash)
+      frameAddress(saved);
   } else {
     newRoute();
     playing=true;

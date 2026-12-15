@@ -88,7 +88,11 @@ test("Custom domain paths control both the share URL and the image",async()=>{
     assert.ok(page.body.includes(tag+'" content="'+url+'"'));
   assert.ok(page.body.indexOf("</head>")<page.body.indexOf("<script>"));
   assert.doesNotMatch(page.headers["X-Robots-Tag"] || "",/^noindex/);
-  assert.ok(page.body.includes('location.replace("https://endlessbrot.watooh.ru/?p='+frame+'")'));
+  assert.ok(page.body.includes('location.replace("https://endlessbrot.watooh.ru/index.html?p='+frame+'")'));
+  const root={requestContext:{apiGateway:{operationContext:{route:"home"}}}};
+  const query=await handler({...root,queryStringParameters:{p:frame,i:"ignore"}},{});
+  assert.equal(query.body,page.body);
+  assert.equal((await handler({...root,httpMethod:"HEAD"},{})).statusCode,200);
   const image=await handler({pathParameters:{image:frame+".jpg"}},{});
   assert.equal((await handler({pathParameters:{image:frame},httpMethod:"HEAD"},{})).statusCode,200);
   assert.equal((await handler({pathParameters:{image:frame+".jpg.jpg"}},{})).statusCode,400);

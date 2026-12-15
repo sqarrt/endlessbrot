@@ -71,8 +71,9 @@ async function run() {
       });
     }
     async function openShare(page,link) {
-      const target=url+"?p="+link.slice(prefix.length);
+      const target=url===prefix ? link : url+(prefix==="https://endlessbrot.watooh.ru/" ? "index.html" : "")+"?p="+link.slice(prefix.length);
       await page.goto(link,{waitUntil:"commit"});
+      if (url===prefix) await page.waitForFunction(()=>typeof zoom!=="undefined" && !!history.state?.frame);
       await page.waitForURL(target,{waitUntil:"load"});
     }
     const errors=[];
@@ -397,7 +398,8 @@ async function run() {
       }
       return diff;
     });
-    assert.match(new URL(friend.url()).searchParams.get("p"),/^5[\w-]{39}$/);
+    const address=new URL(friend.url());
+    assert.match(url===prefix ? address.pathname.slice(1) : address.searchParams.get("p"),/^5[\w-]{39}$/);
     console.log("Bookmark preview mean channel errors",distances);
     assert.ok(Math.max(...distances)<22);
     await friend.reload();

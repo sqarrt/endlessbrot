@@ -66,9 +66,9 @@ const bookmarks=(()=>{
     if (document.body.dataset.root && /^https?:$/.test(location.protocol)) {
       try {
         const frame=Position.share(zoom,motion.fraction,motion.rate,theme);
-        history.replaceState(null,"","?p="+frame.slice(1));
+        frameAddress(frame);
       } catch {
-        history.replaceState({frame:id},"",location.pathname);
+        history.replaceState({frame:id},"",location.origin+"/"===sharePrefix ? "/" : location.pathname);
       }
     }
     if (innerWidth<760) panel.close();
