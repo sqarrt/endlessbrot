@@ -92,6 +92,8 @@ jobs:
         run: |
           node build.mjs
           cp -R docs/* public/
+          # Static index.html otherwise takes precedence over the ?p= rewrite.
+          mv public/index.html public/viewer.html
       - name: Publish Vercel viewer, images and share pages
         env:
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}

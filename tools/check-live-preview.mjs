@@ -18,6 +18,8 @@ async function get(url,type) {
 async function check(base){
   const html=(await get(base+"/"+frame,/^text\/html$/)).toString();
   assert.equal(html,page.shared(frame),base+" has stale or incorrect metadata");
+  const query=(await get(base+"/?p="+frame,/^text\/html$/)).toString();
+  assert.equal(query,html,base+" serves different cards for query and path");
   const jpeg=await get(base+"/i/"+frame+".jpg",/^image\/jpeg$/);
   assert.ok(jpeg.length>1000 && jpeg.readUInt16BE(0)===0xffd8 && jpeg.readUInt16BE(jpeg.length-2)===0xffd9,
     base+" returned an incomplete JPEG");

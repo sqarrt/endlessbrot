@@ -1,7 +1,9 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/", "has": [{ "type": "query", "key": "p", "value": "(?<frame>[2345][A-Za-z0-9_-]+)" }], "destination": "/api/share?id=:frame" },
+    { "source": "/", "has": [{ "type": "query", "key": "p", "value": "(?<frame>(?:[2345]|v1\\.)[A-Za-z0-9_-]+)" }], "destination": "/api/share?id=:frame" },
+    { "source": "/", "destination": "/viewer.html" },
+    { "source": "/index.html", "destination": "/viewer.html" },
     { "source": "/s/:id", "destination": "/api/share?id=:id" },
     { "source": "/i/:id.jpg", "destination": "/api/image?id=:id" },
     { "source": "/:id([2345][A-Za-z0-9_-]+)", "destination": "/api/share?id=:id" },
